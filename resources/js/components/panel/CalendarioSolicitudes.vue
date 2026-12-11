@@ -434,30 +434,6 @@ onBeforeUnmount(() => {
                                     Mantenimiento
                                 </span>
                             </div>
-
-                            <!-- Resumen del mes por tipo de predio -->
-                            <div class="mt-6">
-                                <h4 class="mb-2 text-sm font-semibold">Solicitudes aprobadas del mes, por tipo de predio</h4>
-                                <ul class="space-y-1.5 text-sm">
-                                    <li
-                                        v-for="fila in porTipo"
-                                        :key="fila.id"
-                                        class="flex items-center justify-between rounded-lg bg-fondo px-3 py-2 ring-1 ring-borde"
-                                    >
-                                        <button
-                                            type="button"
-                                            class="text-left font-medium text-[var(--primario)] hover:underline"
-                                            @click="tipoSeleccionado = fila.id"
-                                        >
-                                            {{ fila.descripcion }}
-                                        </button>
-                                        <span class="font-semibold">{{ fila.solicitudes }}</span>
-                                    </li>
-                                    <li v-if="porTipo.length === 0" class="text-texto-suave">
-                                        No hay solicitudes aprobadas este mes.
-                                    </li>
-                                </ul>
-                            </div>
                         </div>
 
                         <!-- Horario del día seleccionado -->
