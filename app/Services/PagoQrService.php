@@ -6,6 +6,7 @@ use App\Models\Cuota;
 use App\Models\Pago;
 use App\Models\Reserva;
 use DomainException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -123,8 +124,11 @@ class PagoQrService
     /**
      * Consulta a PagoFácil el estado real de la cuota y actualiza el registro.
      * Devuelve: pagado, pendiente, vencido o rechazado.
+     *
+     * El sondeo usa caché de 5 segundos para no saturar a PagoFácil.
+     * El callback pasa $usarCache = false para consultar siempre en tiempo real.
      */
-    public function verificarPago(int $cuotaId): string
+    public function verificarPago(int $cuotaId, bool $usarCache = true): string
     {
         $cuota = Cuota::whereKey($cuotaId)->firstOrFail();
 
@@ -136,7 +140,13 @@ class PagoQrService
             return $cuota->qr_estado ?? 'pendiente';
         }
 
-        $estado = $this->pagofacil->consultarEstado($cuota->qr_id_empresa);
+        $estado = $usarCache
+            ? Cache::remember(
+                'pagofacil:estado:'.$cuota->qr_id_empresa,
+                now()->addSeconds(5),
+                fn () => $this->pagofacil->consultarEstado($cuota->qr_id_empresa)
+            )
+            : $this->pagofacil->consultarEstado($cuota->qr_id_empresa);
 
         if ($this->pagofacil->estaPagado($estado)) {
             $this->confirmarCobro($cuota->id);
@@ -162,8 +172,8 @@ class PagoQrService
             return null;
         }
 
-        // El cuerpo del callback no se confía: se verifica con PagoFácil
-        $this->verificarPago($cuota->id);
+        // El cuerpo del callback no se confía: se verifica con PagoFácil, sin caché
+        $this->verificarPago($cuota->id, usarCache: false);
 
         return $cuota->id;
     }
@@ -220,7 +230,7 @@ class PagoQrService
         }
     }
 
-      private function datosCliente(Reserva $reserva): array
+    private function datosCliente(Reserva $reserva): array
     {
         $fila = DB::table('solicitudes as s')
             ->join('personas as p', 'p.id', '=', 's.persona_id')

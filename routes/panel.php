@@ -64,6 +64,7 @@ Route::middleware('auth')->group(function () {
 
         Route::post('/{predio}/tarifas', [TarifaController::class, 'store'])->name('tarifas.store');
     });
+
     Route::prefix('panel/solicitantes')->name('panel.solicitantes.')->group(function () {
         Route::get('/', [SolicitudController::class, 'index'])->name('index');
         Route::get('/crear', [SolicitudController::class, 'create'])->name('create');
@@ -80,7 +81,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/{solicitud}/rechazar', [SolicitudController::class, 'rechazar'])->name('rechazar');
     });
 
-       Route::prefix('panel/financiera')->name('panel.financiera.')->group(function () {
+    Route::prefix('panel/financiera')->name('panel.financiera.')->group(function () {
         Route::get('/', [LiberacionController::class, 'index'])->name('index');
 
         // Debe ir antes de /{solicitudPredio}, si no Laravel lo toma como un número de fecha
@@ -90,7 +91,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/{solicitudPredio}/liberar', [LiberacionController::class, 'liberar'])->name('liberar');
         Route::post('/{solicitudPredio}/reprogramar', [LiberacionController::class, 'reprogramar'])->name('reprogramar');
     });
-          Route::prefix('panel/pagos')->name('panel.pagos.')->group(function () {
+
+    Route::prefix('panel/pagos')->name('panel.pagos.')->group(function () {
         Route::get('/', [PagoController::class, 'index'])->name('index');
 
         // Debe ir antes de /{reserva}, si no Laravel lo toma como un número de reserva
@@ -100,13 +102,19 @@ Route::middleware('auth')->group(function () {
         Route::post('/{reserva}/pago', [PagoController::class, 'registrarPago'])->name('registrar');
         Route::post('/{reserva}/cobrar', [PagoController::class, 'cobrar'])->name('cobrar');
         Route::put('/{reserva}/plan', [PlanCuotasController::class, 'update'])->name('plan.update');
-        // Cobro por QR
-Route::post('/panel/pagos/{reserva}/plan-qr', [PagoQrController::class, 'crearPlan'])->name('panel.pagos.plan-qr');
-Route::post('/panel/mis-pagos/{reserva}/plan-qr', [PagoQrController::class, 'crearPlan'])->name('panel.mis-pagos.plan-qr');
-Route::post('/panel/cuotas/{cuota}/qr', [PagoQrController::class, 'generar'])->middleware('throttle:20,1')->name('panel.cuotas.qr.generar');
-Route::get('/panel/cuotas/{cuota}/qr/estado', [PagoQrController::class, 'estado'])->middleware('throttle:60,1')->name('panel.cuotas.qr.estado');
     });
-           Route::prefix('panel/entrega')->name('panel.entrega.')->group(function () {
+
+    // Cobro por QR (fuera de los grupos anteriores para que las rutas tengan la dirección correcta)
+    Route::post('/panel/pagos/{reserva}/plan-qr', [PagoQrController::class, 'crearPlan'])->name('panel.pagos.plan-qr');
+    Route::post('/panel/mis-pagos/{reserva}/plan-qr', [PagoQrController::class, 'crearPlan'])->name('panel.mis-pagos.plan-qr');
+    Route::post('/panel/cuotas/{cuota}/qr', [PagoQrController::class, 'generar'])
+        ->middleware('throttle:20,1')
+        ->name('panel.cuotas.qr.generar');
+    Route::get('/panel/cuotas/{cuota}/qr/estado', [PagoQrController::class, 'estado'])
+        ->middleware('throttle:60,1')
+        ->name('panel.cuotas.qr.estado');
+
+    Route::prefix('panel/entrega')->name('panel.entrega.')->group(function () {
         Route::get('/', [EntregaController::class, 'index'])->name('index');
 
         Route::post('/personal', [LimpiezaController::class, 'storePersonal'])->name('personal.store');
@@ -121,7 +129,8 @@ Route::get('/panel/cuotas/{cuota}/qr/estado', [PagoQrController::class, 'estado'
         Route::post('/{reserva}/limpieza/realizada', [LimpiezaController::class, 'marcarRealizada'])->name('limpieza.realizada');
         Route::post('/{reserva}/sanciones', [SancionController::class, 'store'])->name('sanciones.store');
     });
-        Route::prefix('panel/mantenimiento')->name('panel.mantenimiento.')->group(function () {
+
+    Route::prefix('panel/mantenimiento')->name('panel.mantenimiento.')->group(function () {
         Route::get('/', [MantenimientoController::class, 'index'])->name('index');
         Route::post('/', [MantenimientoController::class, 'store'])->name('store');
         Route::delete('/{mantenimiento}', [MantenimientoController::class, 'destroy'])->name('destroy');
@@ -130,16 +139,15 @@ Route::get('/panel/cuotas/{cuota}/qr/estado', [PagoQrController::class, 'estado'
     Route::get('/panel/reportes', [ReporteController::class, 'index'])->name('panel.reportes.index');
     Route::get('/panel/reportes/imprimir', [ReporteController::class, 'imprimir'])->name('panel.reportes.imprimir');
 
-        Route::prefix('panel/consulta')->name('panel.consulta.')->group(function () {
+    Route::prefix('panel/consulta')->name('panel.consulta.')->group(function () {
         Route::get('/predios', [ConsultaPredioController::class, 'index'])->name('predios.index');
         Route::get('/predios/{predio}', [ConsultaPredioController::class, 'show'])->name('predios.show');
-        
     });
 
     Route::get('/panel/mis-pagos', [MisPagosController::class, 'index'])->name('panel.mis-pagos.index');
-        
 });
-// Notificación de PagoFácil: pública. La validez se comprueba consultando a PagoFácil.
+
+// Notificación de PagoFácil: pública, sin sesión. La validez se comprueba consultando a PagoFácil.
 Route::post('/pagofacil/callback', PagoFacilCallbackController::class)
     ->middleware('throttle:60,1')
     ->name('pagofacil.callback');
