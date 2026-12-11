@@ -24,6 +24,7 @@ use App\Http\Controllers\Panel\DeudorController;
 use App\Http\Controllers\Panel\PlanCuotasController;
 use App\Http\Controllers\Panel\PagoQrController;
 use App\Http\Controllers\Panel\PagoFacilCallbackController;
+use App\Http\Controllers\Panel\TipoPredioController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
@@ -43,6 +44,11 @@ Route::middleware('auth')->group(function () {
         Route::post('/', [ResponsableController::class, 'store'])->name('store');
         Route::get('/{responsable}/editar', [ResponsableController::class, 'edit'])->name('edit');
         Route::put('/{responsable}', [ResponsableController::class, 'update'])->name('update');
+    });
+        Route::prefix('panel/tipos-predio')->name('panel.tipos-predio.')->group(function () {
+        Route::get('/', [TipoPredioController::class, 'index'])->name('index');
+        Route::get('/crear', [TipoPredioController::class, 'create'])->name('create');
+        Route::post('/', [TipoPredioController::class, 'store'])->name('store');
     });
 
     Route::prefix('panel/predios')->name('panel.predios.')->group(function () {
