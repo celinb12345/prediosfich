@@ -21,13 +21,15 @@ class CalendarioSolicitudController extends Controller
 
         $datos = $request->validate([
             'mes' => ['nullable', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+            'tipo' => ['nullable', 'integer', 'exists:tipo_predios,id'],
         ]);
 
-   $inicio = ! empty($datos['mes'])
-    ? Carbon::createFromFormat('Y-m-d', $datos['mes'].'-01')->startOfDay()
-    : now()->startOfMonth()->startOfDay();
+        $inicio = ! empty($datos['mes'])
+            ? Carbon::createFromFormat('Y-m-d', $datos['mes'].'-01')->startOfDay()
+            : now()->startOfMonth()->startOfDay();
 
         $fin = $inicio->copy()->endOfMonth();
+        $tipo = $datos['tipo'] ?? null;
 
         $filas = DB::table('solicitud_predios as sp')
             ->join('solicitudes as s', 's.id', '=', 'sp.solicitud_id')
@@ -37,6 +39,7 @@ class CalendarioSolicitudController extends Controller
             ->where('sp.activo', true)
             ->where('s.estado', 'aprobada')
             ->whereBetween('sp.fecha', [$inicio->toDateString(), $fin->toDateString()])
+            ->when($tipo, fn ($q) => $q->where('pr.tipo_predio_id', $tipo))
             ->orderBy('sp.fecha')
             ->orderBy('sp.hora_inicio')
             ->get([
@@ -57,14 +60,37 @@ class CalendarioSolicitudController extends Controller
             ->map(fn ($grupo) => $grupo->pluck('referencia')->unique()->count())
             ->all();
 
-        // Días de mantenimiento que caen en este mes, recortados al rango del mes
+        // Resumen del mes por tipo de predio (siempre sin filtrar, para mostrar todos los tipos)
+        $porTipo = DB::table('solicitud_predios as sp')
+            ->join('solicitudes as s', 's.id', '=', 'sp.solicitud_id')
+            ->join('predios as pr', 'pr.id', '=', 'sp.predio_id')
+            ->join('tipo_predios as tp', 'tp.id', '=', 'pr.tipo_predio_id')
+            ->where('sp.activo', true)
+            ->where('s.estado', 'aprobada')
+            ->whereBetween('sp.fecha', [$inicio->toDateString(), $fin->toDateString()])
+            ->groupBy('tp.id', 'tp.descripcion')
+            ->orderBy('tp.descripcion')
+            ->get([
+                'tp.id',
+                'tp.descripcion',
+                DB::raw('COUNT(DISTINCT s.referencia) as solicitudes'),
+            ])
+            ->map(fn ($f) => [
+                'id' => $f->id,
+                'descripcion' => $f->descripcion,
+                'solicitudes' => (int) $f->solicitudes,
+            ])
+            ->values();
+
         $mesInicio = $inicio->toDateString();
         $mesFin = $fin->toDateString();
 
+        // Días de mantenimiento que caen en este mes, recortados al rango del mes
         $mantenimientos = DB::table('mantenimientos as m')
             ->join('predios as pr', 'pr.id', '=', 'm.predio_id')
             ->whereDate('m.fecha', '<=', $mesFin)
             ->whereRaw('COALESCE(m.fecha_fin, m.fecha) >= ?', [$mesInicio])
+            ->when($tipo, fn ($q) => $q->where('pr.tipo_predio_id', $tipo))
             ->orderBy('m.fecha')
             ->get(['m.fecha', 'm.fecha_fin', 'm.descripcion', 'pr.nombre as predio'])
             ->map(fn ($m) => [
@@ -77,7 +103,10 @@ class CalendarioSolicitudController extends Controller
 
         return response()->json([
             'mes' => $inicio->format('Y-m'),
+            'tipo' => $tipo,
             'dias' => $dias,
+            'porTipo' => $porTipo,
+            'tipos' => DB::table('tipo_predios')->orderBy('descripcion')->get(['id', 'descripcion']),
             'eventos' => $filas->map(fn ($f) => [
                 'id' => $f->id,
                 'fecha' => $f->fecha,

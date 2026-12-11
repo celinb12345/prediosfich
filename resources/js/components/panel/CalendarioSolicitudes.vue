@@ -20,10 +20,23 @@ interface Mantenimiento {
     descripcion: string;
 }
 
+interface TipoPredio {
+    id: number;
+    descripcion: string;
+}
+
+interface ResumenTipo {
+    id: number;
+    descripcion: string;
+    solicitudes: number;
+}
+
 interface RespuestaCalendario {
     dias: Record<string, number>;
     eventos: Evento[];
     mantenimientos: Mantenimiento[];
+    porTipo: ResumenTipo[];
+    tipos: TipoPredio[];
 }
 
 const ALTURA_HORA = 56;
@@ -60,6 +73,9 @@ const error = ref('');
 const dias = ref<Record<string, number>>({});
 const eventos = ref<Evento[]>([]);
 const mantenimientos = ref<Mantenimiento[]>([]);
+const porTipo = ref<ResumenTipo[]>([]);
+const tipos = ref<TipoPredio[]>([]);
+const tipoSeleccionado = ref<number | null>(null);
 const mes = ref({ anio: hoy.getFullYear(), mes: hoy.getMonth() + 1 });
 const fechaSeleccionada = ref(fechaHoy);
 const botonCerrar = ref<HTMLButtonElement | null>(null);
@@ -205,7 +221,8 @@ async function cargarMes(): Promise<void> {
     error.value = '';
 
     try {
-        const respuesta = await fetch(`/panel/solicitantes/calendario?mes=${claveMes.value}`, {
+        const filtroTipo = tipoSeleccionado.value ? `&tipo=${tipoSeleccionado.value}` : '';
+        const respuesta = await fetch(`/panel/solicitantes/calendario?mes=${claveMes.value}${filtroTipo}`, {
             headers: { Accept: 'application/json' },
             credentials: 'same-origin',
         });
@@ -220,6 +237,8 @@ async function cargarMes(): Promise<void> {
             dias.value = datos.dias;
             eventos.value = datos.eventos;
             mantenimientos.value = datos.mantenimientos;
+            porTipo.value = datos.porTipo;
+            tipos.value = datos.tipos;
         }
     } catch {
         if (id === peticion) {
@@ -233,6 +252,10 @@ async function cargarMes(): Promise<void> {
 }
 
 watch(claveMes, () => {
+    cargarMes();
+});
+
+watch(tipoSeleccionado, () => {
     cargarMes();
 });
 
@@ -347,6 +370,18 @@ onBeforeUnmount(() => {
                         </button>
                     </div>
 
+                    <div class="mb-5 flex flex-wrap items-center gap-3">
+                        <label for="filtro-tipo" class="text-sm font-semibold">Tipo de predio:</label>
+                        <select
+                            id="filtro-tipo"
+                            v-model="tipoSeleccionado"
+                            class="rounded-lg border border-borde bg-superficie px-3 py-2 text-sm text-texto"
+                        >
+                            <option :value="null">Todos los tipos</option>
+                            <option v-for="t in tipos" :key="t.id" :value="t.id">{{ t.descripcion }}</option>
+                        </select>
+                    </div>
+
                     <p v-if="error" class="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">
                         {{ error }}
                     </p>
@@ -398,6 +433,30 @@ onBeforeUnmount(() => {
                                     <span class="h-3 w-3 rounded bg-red-600" />
                                     Mantenimiento
                                 </span>
+                            </div>
+
+                            <!-- Resumen del mes por tipo de predio -->
+                            <div class="mt-6">
+                                <h4 class="mb-2 text-sm font-semibold">Solicitudes aprobadas del mes, por tipo de predio</h4>
+                                <ul class="space-y-1.5 text-sm">
+                                    <li
+                                        v-for="fila in porTipo"
+                                        :key="fila.id"
+                                        class="flex items-center justify-between rounded-lg bg-fondo px-3 py-2 ring-1 ring-borde"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="text-left font-medium text-[var(--primario)] hover:underline"
+                                            @click="tipoSeleccionado = fila.id"
+                                        >
+                                            {{ fila.descripcion }}
+                                        </button>
+                                        <span class="font-semibold">{{ fila.solicitudes }}</span>
+                                    </li>
+                                    <li v-if="porTipo.length === 0" class="text-texto-suave">
+                                        No hay solicitudes aprobadas este mes.
+                                    </li>
+                                </ul>
                             </div>
                         </div>
 
