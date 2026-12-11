@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+﻿﻿<script setup lang="ts">
 import AlertaVencimientos from '@/components/panel/AlertaVencimientos.vue';
 import PanelLayout from '@/components/panel/PanelLayout.vue';
 import { formulario } from '@/lib/estilos';
@@ -67,6 +67,7 @@ const campoBuscar =
 
             <div class="flex gap-2">
                 <Link href="/panel/responsables" :class="formulario.botonSecundario">Responsables</Link>
+                <Link href="/panel/tipos-predio" :class="formulario.botonSecundario">Tipos de predio</Link>
                 <Link href="/panel/predios/crear" :class="formulario.botonPrimario">Nuevo predio</Link>
             </div>
         </div>
