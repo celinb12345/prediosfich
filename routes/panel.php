@@ -65,6 +65,7 @@ Route::middleware('auth')->group(function () {
 
         Route::post('/{predio}/inventario', [EquipamientoPredioController::class, 'store'])->name('inventario.store');
         Route::put('/{predio}/tarifas/{tarifa}', [TarifaController::class, 'update'])->name('tarifas.update');
+        Route::post('/{predio}/tarifas/{tarifa}/desactivar', [TarifaController::class, 'desactivar'])->name('tarifas.desactivar');
         Route::put('/{predio}/inventario/{equipamiento}', [EquipamientoPredioController::class, 'update'])->name('inventario.update');
         Route::delete('/{predio}/inventario/{equipamiento}', [EquipamientoPredioController::class, 'destroy'])->name('inventario.destroy');
 

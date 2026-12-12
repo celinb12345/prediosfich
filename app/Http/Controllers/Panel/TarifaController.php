@@ -8,6 +8,7 @@ use App\Http\Requests\Panel\TarifaRegistrarRequest;
 use App\Models\Predio;
 use App\Models\Tarifa;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class TarifaController extends Controller
@@ -71,5 +72,17 @@ class TarifaController extends Controller
 
         return redirect("/panel/predios/{$predio->id}")
             ->with('exito', 'La tarifa se actualizó correctamente.');
+    }
+
+    public function desactivar(Request $request, Predio $predio, Tarifa $tarifa): RedirectResponse
+    {
+        abort_unless($request->user()->esSecretariaGeneral(), 403);
+        abort_unless((int) $tarifa->predio_id === (int) $predio->id, 404);
+
+        // No se borra: la tarifa queda en el historial con su resolución y monto.
+        $tarifa->update(['vigente' => false]);
+
+        return redirect("/panel/predios/{$predio->id}")
+            ->with('exito', 'La tarifa se desactivó y pasó al historial.');
     }
 }
