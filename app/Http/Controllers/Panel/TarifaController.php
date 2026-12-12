@@ -19,15 +19,18 @@ class TarifaController extends Controller
         $datos = $request->validated();
 
         $reemplazadas = DB::transaction(function () use ($datos, $predio) {
-            // La tarifa vigente anterior del mismo tipo pasa al historial
+            // La tarifa vigente anterior del mismo tipo de persona Y del mismo cobro (hora o día) pasa al historial.
+            // Una tarifa por hora no reemplaza a una tarifa por día.
             $anteriores = Tarifa::where('predio_id', $predio->id)
                 ->where('tipo_persona_id', $datos['tipo_persona_id'])
+                ->where('modalidad', $datos['modalidad'])
                 ->where('vigente', true)
                 ->update(['vigente' => false]);
 
             $tarifa = Tarifa::create([
                 'predio_id' => $predio->id,
                 'tipo_persona_id' => $datos['tipo_persona_id'],
+                'modalidad' => $datos['modalidad'],
                 'monto' => $datos['monto'],
                 'resolucion' => $datos['resolucion'],
                 'vigente' => true,
@@ -60,6 +63,7 @@ class TarifaController extends Controller
 
         $datos = $request->validated();
 
+        // La modalidad no se cambia al editar: para cambiarla se registra una tarifa nueva.
         $tarifa->monto = $datos['monto'];
         $tarifa->resolucion = $datos['resolucion'];
         $tarifa->vigente_hasta = $datos['vigente_hasta'] ?? null;

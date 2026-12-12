@@ -296,45 +296,53 @@ class SolicitudController extends Controller
         return redirect("/panel/solicitantes/{$solicitud->id}");
     }
 
-    private function calcularMonto(Solicitud $solicitud): float
+       private function calcularMonto(Solicitud $solicitud): float
     {
         $tipoPersonaId = DB::table('personas')
             ->where('id', $solicitud->persona_id)
             ->value('tipo_persona_id');
 
-        $predios = DB::table('solicitud_predios as sp')
+        $filas = DB::table('solicitud_predios as sp')
             ->join('predios as p', 'p.id', '=', 'sp.predio_id')
             ->where('sp.solicitud_id', $solicitud->id)
-            ->get(['sp.predio_id', 'p.nombre']);
+            ->where('sp.activo', true)
+            ->get(['sp.predio_id', 'p.nombre', 'sp.fecha', 'sp.hora_inicio', 'sp.hora_fin']);
 
         $total = 0.0;
         $sinTarifa = [];
 
-        foreach ($predios as $predio) {
-            $monto = DB::table('tarifas')
-                ->where('predio_id', $predio->predio_id)
+        foreach ($filas->groupBy('predio_id') as $predioId => $grupo) {
+            $tarifas = DB::table('tarifas')
+                ->where('predio_id', (int) $predioId)
                 ->where('tipo_persona_id', $tipoPersonaId)
                 ->where('vigente', true)
-                ->value('monto');
+                ->get(['modalidad', 'monto'])
+                ->keyBy('modalidad');
 
-            if ($monto === null) {
-                $sinTarifa[] = $predio->nombre;
-                continue;
+            if ($tarifas->has('hora')) {
+                // Cobro por hora: suma las horas de cada fila reservada.
+                foreach ($grupo as $fila) {
+                    $minutos = Carbon::parse($fila->hora_inicio)
+                        ->diffInMinutes(Carbon::parse($fila->hora_fin));
+                    $total += ($minutos / 60) * (float) $tarifas['hora']->monto;
+                }
+            } elseif ($tarifas->has('dia')) {
+                // Cobro por día: un día por cada fecha distinta reservada.
+                $total += $grupo->pluck('fecha')->unique()->count() * (float) $tarifas['dia']->monto;
+            } else {
+                $sinTarifa[] = $grupo->first()->nombre;
             }
-
-            $total += (float) $monto;
         }
 
         if ($sinTarifa !== []) {
             throw ValidationException::withMessages([
-                'tipo_prestamo' => 'Estos predios no tienen tarifa vigente para el tipo de persona del solicitante: '
+                'tipo_prestamo' => 'Estos predios no tienen tarifa para el tipo de persona del solicitante: '
                     .implode(', ', $sinTarifa).'. Registra la tarifa o aprueba como gratuito.',
             ]);
         }
 
         return round($total, 2);
     }
-
     private function autorizarVer(User $user, Solicitud $solicitud): void
     {
         $esDueno = (int) $solicitud->persona_id === (int) $user->persona_id;
