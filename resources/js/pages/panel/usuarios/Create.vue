@@ -33,6 +33,9 @@ const rolPorTipo: Record<string, string> = {
 // Para autoridad hay dos opciones posibles: se elige manualmente entre estas.
 const rolesAutoridad = ['Decano', 'Director'];
 
+// Tipos que se muestran en el formulario (se oculta "administrativo").
+const tiposVisibles = computed(() => props.tiposPersona.filter((t) => t.descripcion !== 'administrativo'));
+
 const tipoSeleccionado = computed(
     () => props.tiposPersona.find((t) => t.id === Number(form.tipo_persona_id))?.descripcion ?? '',
 );
@@ -122,7 +125,7 @@ function guardar() {
 
                 <div class="mt-6 grid gap-5 sm:grid-cols-2">
                     <div>
-                        <label for="nombre" :class="formulario.etiqueta">Nombre</label>
+                        <label for="nombre" :class="formulario.etiqueta">Nombre <span class="text-red-600">*</span></label>
                         <input
                             id="nombre"
                             v-model="form.nombre"
@@ -134,7 +137,7 @@ function guardar() {
                     </div>
 
                     <div>
-                        <label for="apellido" :class="formulario.etiqueta">Apellido</label>
+                        <label for="apellido" :class="formulario.etiqueta">Apellido <span class="text-red-600">*</span></label>
                         <input
                             id="apellido"
                             v-model="form.apellido"
@@ -146,7 +149,7 @@ function guardar() {
                     </div>
 
                     <div>
-                        <label for="ci" :class="formulario.etiqueta">{{ esEmpresa ? 'NIT' : 'CI' }}</label>
+                        <label for="ci" :class="formulario.etiqueta">{{ esEmpresa ? 'NIT' : 'CI' }} <span class="text-red-600">*</span></label>
                         <input
                             id="ci"
                             v-model="form.ci"
@@ -155,21 +158,19 @@ function guardar() {
                             :class="formulario.campo"
                         />
                         <p v-if="form.errors.ci" :class="formulario.error">{{ form.errors.ci }}</p>
-                        <p v-else :class="formulario.ayuda">Opcional.</p>
                     </div>
 
                     <div>
-                        <label for="celular" :class="formulario.etiqueta">Celular</label>
+                        <label for="celular" :class="formulario.etiqueta">Celular <span class="text-red-600">*</span></label>
                         <input id="celular" v-model="form.celular" type="text" :class="formulario.campo" />
                         <p v-if="form.errors.celular" :class="formulario.error">{{ form.errors.celular }}</p>
-                        <p v-else :class="formulario.ayuda">Opcional.</p>
                     </div>
 
                     <div class="sm:col-span-2">
-                        <label for="tipo_persona" :class="formulario.etiqueta">Tipo de persona</label>
+                        <label for="tipo_persona" :class="formulario.etiqueta">Tipo de persona <span class="text-red-600">*</span></label>
                         <select id="tipo_persona" v-model="form.tipo_persona_id" :class="formulario.campo">
                             <option value="" disabled>Selecciona una opción</option>
-                            <option v-for="tipo in tiposPersona" :key="tipo.id" :value="tipo.id">
+                            <option v-for="tipo in tiposVisibles" :key="tipo.id" :value="tipo.id">
                                 {{ tipo.descripcion }}
                             </option>
                         </select>
@@ -187,13 +188,13 @@ function guardar() {
 
                 <div class="mt-6 grid gap-5 sm:grid-cols-2">
                     <div>
-                        <label for="email" :class="formulario.etiqueta">Correo electrónico</label>
+                        <label for="email" :class="formulario.etiqueta">Correo electrónico <span class="text-red-600">*</span></label>
                         <input id="email" v-model="form.email" type="email" autocomplete="off" :class="formulario.campo" />
                         <p v-if="form.errors.email" :class="formulario.error">{{ form.errors.email }}</p>
                     </div>
 
                     <div>
-                        <label for="rol" :class="formulario.etiqueta">Rol</label>
+                        <label for="rol" :class="formulario.etiqueta">Rol <span class="text-red-600">*</span></label>
                         <select id="rol" v-model="form.role_id" :class="formulario.campo">
                             <option value="" disabled>Selecciona un rol</option>
                             <option v-for="rol in rolesDisponibles" :key="rol.id" :value="rol.id">
@@ -205,7 +206,7 @@ function guardar() {
                     </div>
 
                     <div class="sm:col-span-2">
-                        <label for="password" :class="formulario.etiqueta">Contraseña inicial</label>
+                        <label for="password" :class="formulario.etiqueta">Contraseña inicial <span class="text-red-600">*</span></label>
                         <input
                             id="password"
                             v-model="form.password"
