@@ -12,6 +12,7 @@ class Tarifa extends Model
         'monto',
         'resolucion',
         'vigente',
+        'modalidad',
         'predio_id',
         'tipo_persona_id',
     ];

@@ -15,6 +15,7 @@ class TarifaRegistrarRequest extends FormRequest
     {
         return [
             'tipo_persona_id' => ['required', 'integer', 'exists:tipo_personas,id'],
+            'modalidad' => ['required', 'string', 'in:hora,dia'],
             'monto' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
             'resolucion' => ['required', 'string', 'max:100'],
             'vigente_hasta' => ['nullable', 'date', 'after_or_equal:today'],
@@ -26,6 +27,8 @@ class TarifaRegistrarRequest extends FormRequest
         return [
             'tipo_persona_id.required' => 'Selecciona un tipo de persona.',
             'tipo_persona_id.exists' => 'El tipo de persona no es válido.',
+            'modalidad.required' => 'Selecciona si el cobro es por hora o por día.',
+            'modalidad.in' => 'El tipo de cobro no es válido.',
             'monto.required' => 'Ingresa el monto.',
             'monto.numeric' => 'El monto debe ser un número.',
             'monto.min' => 'El monto no puede ser negativo.',

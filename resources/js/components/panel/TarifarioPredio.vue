@@ -6,6 +6,7 @@ import { ref } from 'vue';
 interface Tarifa {
     id: number;
     tipo_persona: string;
+    modalidad: 'hora' | 'dia';
     monto: string;
     resolucion: string;
     vigente: boolean;
@@ -29,6 +30,7 @@ const fechaHoy = [
 
 const form = useForm({
     tipo_persona_id: '' as number | string,
+    modalidad: 'dia' as 'hora' | 'dia',
     monto: '' as number | string,
     resolucion: '',
     vigente_hasta: '',
@@ -96,6 +98,10 @@ function montoTexto(monto: string): string {
     return valor === 0 ? 'Sin costo' : `Bs ${valor.toFixed(2)}`;
 }
 
+function modalidadTexto(modalidad: string): string {
+    return modalidad === 'hora' ? 'Por hora' : 'Por día';
+}
+
 function estadoFila(fila: Tarifa): { texto: string; clases: string } {
     const hasta = fila.vigente_hasta ? soloFecha(fila.vigente_hasta) : null;
 
@@ -119,13 +125,13 @@ function estadoFila(fila: Tarifa): { texto: string; clases: string } {
     <section :class="formulario.tarjeta">
         <h2 :class="formulario.titulo">Tarifario</h2>
         <p :class="formulario.subtitulo">
-            Monto que paga cada tipo de persona por usar el predio. Cada tarifa vale hasta su fecha de vencimiento;
-            cuando esa fecha pasa, deja de estar vigente.
+            Monto que paga cada tipo de persona por usar el predio, por hora o por día. Cada tarifa vale hasta su fecha de
+            vencimiento; cuando esa fecha pasa, deja de estar vigente.
         </p>
 
-        <form class="mt-6 grid gap-5 rounded-xl bg-fondo p-5 sm:grid-cols-2 xl:grid-cols-5" @submit.prevent="guardar">
+        <form class="mt-6 grid gap-5 rounded-xl bg-fondo p-5 sm:grid-cols-2 xl:grid-cols-6" @submit.prevent="guardar">
             <div>
-                <label for="tipo-tarifa" :class="formulario.etiqueta">Tipo de persona</label>
+                <label for="tipo-tarifa" :class="formulario.etiqueta">Tipo de persona <span class="text-red-600">*</span></label>
                 <select id="tipo-tarifa" v-model="form.tipo_persona_id" :class="formulario.campo">
                     <option value="" disabled>Selecciona un tipo</option>
                     <option v-for="tipo in tiposPersona" :key="tipo.id" :value="tipo.id">
@@ -136,14 +142,23 @@ function estadoFila(fila: Tarifa): { texto: string; clases: string } {
             </div>
 
             <div>
-                <label for="monto" :class="formulario.etiqueta">Monto (Bs)</label>
+                <label for="modalidad-tarifa" :class="formulario.etiqueta">Cobro <span class="text-red-600">*</span></label>
+                <select id="modalidad-tarifa" v-model="form.modalidad" :class="formulario.campo">
+                    <option value="dia">Por día</option>
+                    <option value="hora">Por hora</option>
+                </select>
+                <p v-if="form.errors.modalidad" :class="formulario.error">{{ form.errors.modalidad }}</p>
+            </div>
+
+            <div>
+                <label for="monto" :class="formulario.etiqueta">Monto (Bs) <span class="text-red-600">*</span></label>
                 <input id="monto" v-model="form.monto" type="number" min="0" step="0.01" :class="formulario.campo" />
                 <p v-if="form.errors.monto" :class="formulario.error">{{ form.errors.monto }}</p>
                 <p v-else :class="formulario.ayuda">Usa 0 para los internos.</p>
             </div>
 
             <div class="xl:col-span-2">
-                <label for="resolucion" :class="formulario.etiqueta">Resolución del Consejo Facultativo</label>
+                <label for="resolucion" :class="formulario.etiqueta">Resolución del Consejo Facultativo <span class="text-red-600">*</span></label>
                 <input
                     id="resolucion"
                     v-model="form.resolucion"
@@ -167,7 +182,7 @@ function estadoFila(fila: Tarifa): { texto: string; clases: string } {
                 <p v-else :class="formulario.ayuda">Déjalo vacío si no vence.</p>
             </div>
 
-            <div class="sm:col-span-2 xl:col-span-5">
+            <div class="sm:col-span-2 xl:col-span-6">
                 <button type="submit" :disabled="form.processing" :class="formulario.botonPrimario">
                     {{ form.processing ? 'Registrando…' : 'Registrar tarifa' }}
                 </button>
@@ -180,6 +195,7 @@ function estadoFila(fila: Tarifa): { texto: string; clases: string } {
                     <thead class="bg-[var(--primario)] text-left text-xs font-semibold uppercase tracking-wide text-white">
                         <tr>
                             <th class="px-5 py-3">Tipo de persona</th>
+                            <th class="px-5 py-3">Cobro</th>
                             <th class="px-5 py-3">Monto</th>
                             <th class="px-5 py-3">Resolución</th>
                             <th class="px-5 py-3">Registrada</th>
@@ -193,6 +209,7 @@ function estadoFila(fila: Tarifa): { texto: string; clases: string } {
                         <template v-for="fila in tarifario" :key="fila.id">
                             <tr v-if="editandoId !== fila.id">
                                 <td class="px-5 py-4 font-medium">{{ fila.tipo_persona }}</td>
+                                <td class="px-5 py-4 text-texto-suave">{{ modalidadTexto(fila.modalidad) }}</td>
                                 <td class="px-5 py-4">{{ montoTexto(fila.monto) }}</td>
                                 <td class="px-5 py-4 text-texto-suave">{{ fila.resolucion }}</td>
                                 <td class="px-5 py-4 text-texto-suave">{{ formatearFecha(fila.fecha) }}</td>
@@ -218,13 +235,17 @@ function estadoFila(fila: Tarifa): { texto: string; clases: string } {
                             </tr>
 
                             <tr v-else class="bg-fondo">
-                                <td colspan="7" class="px-5 py-5">
+                                <td colspan="8" class="px-5 py-5">
                                     <form
                                         class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
                                         @submit.prevent="guardarEdicion(fila)"
                                     >
                                         <p class="text-sm text-texto-suave sm:col-span-2 xl:col-span-4">
                                             Editando: <span class="font-semibold text-texto">{{ fila.tipo_persona }}</span>
+                                            · {{ modalidadTexto(fila.modalidad) }}
+                                            <span class="block text-xs">
+                                                El tipo de cobro no se puede cambiar. Para cambiarlo, registra una tarifa nueva.
+                                            </span>
                                         </p>
 
                                         <div>
@@ -285,7 +306,7 @@ function estadoFila(fila: Tarifa): { texto: string; clases: string } {
                         </template>
 
                         <tr v-if="tarifario.length === 0">
-                            <td colspan="7" class="px-5 py-10 text-center text-texto-suave">
+                            <td colspan="8" class="px-5 py-10 text-center text-texto-suave">
                                 Este predio todavía no tiene tarifas.
                             </td>
                         </tr>
