@@ -1,7 +1,7 @@
 ﻿<script setup lang="ts">
 import { formulario } from '@/lib/estilos';
-import { useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { router, useForm } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 
 interface Tarifa {
     id: number;
@@ -19,6 +19,11 @@ const props = defineProps<{
     tarifario: Tarifa[];
     tiposPersona: { id: number; descripcion: string }[];
 }>();
+
+// El tipo administrativo ya no se usa en las tarifas
+const tiposVisibles = computed(() =>
+    props.tiposPersona.filter((t) => t.descripcion !== 'administrativo'),
+);
 
 // Fecha de hoy en formato AAAA-MM-DD, según el reloj del equipo
 const ahora = new Date();
@@ -66,6 +71,12 @@ function guardarEdicion(fila: Tarifa) {
             editandoId.value = null;
         },
     });
+}
+
+function desactivar(fila: Tarifa) {
+    if (confirm(`¿Desactivar la tarifa de ${fila.tipo_persona}? Pasará al historial.`)) {
+        router.post(`/panel/predios/${props.predioId}/tarifas/${fila.id}/desactivar`, {}, { preserveScroll: true });
+    }
 }
 
 function cancelarEdicion() {
@@ -134,7 +145,7 @@ function estadoFila(fila: Tarifa): { texto: string; clases: string } {
                 <label for="tipo-tarifa" :class="formulario.etiqueta">Tipo de persona <span class="text-red-600">*</span></label>
                 <select id="tipo-tarifa" v-model="form.tipo_persona_id" :class="formulario.campo">
                     <option value="" disabled>Selecciona un tipo</option>
-                    <option v-for="tipo in tiposPersona" :key="tipo.id" :value="tipo.id">
+                    <option v-for="tipo in tiposVisibles" :key="tipo.id" :value="tipo.id">
                         {{ tipo.descripcion }}
                     </option>
                 </select>
@@ -154,7 +165,6 @@ function estadoFila(fila: Tarifa): { texto: string; clases: string } {
                 <label for="monto" :class="formulario.etiqueta">Monto (Bs) <span class="text-red-600">*</span></label>
                 <input id="monto" v-model="form.monto" type="number" min="0" step="0.01" :class="formulario.campo" />
                 <p v-if="form.errors.monto" :class="formulario.error">{{ form.errors.monto }}</p>
-                <p v-else :class="formulario.ayuda">Usa 0 para los internos.</p>
             </div>
 
             <div class="xl:col-span-2">
@@ -229,6 +239,14 @@ function estadoFila(fila: Tarifa): { texto: string; clases: string } {
                                             @click="empezarEdicion(fila)"
                                         >
                                             Editar
+                                        </button>
+                                        <button
+                                            v-if="fila.vigente"
+                                            type="button"
+                                            class="ml-4 font-semibold text-red-600 hover:underline"
+                                            @click="desactivar(fila)"
+                                        >
+                                            Desactivar
                                         </button>
                                     </div>
                                 </td>
