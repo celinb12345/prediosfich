@@ -63,34 +63,45 @@ class UsuarioController extends Controller
     }
 
     public function store(StoreUsuarioRequest $request): RedirectResponse
-    {
-        $this->soloSecretaria($request);
-        $datos = $request->validated();
+{
+    $this->soloSecretaria($request);
+    $datos = $request->validated();
 
-        DB::transaction(function () use ($datos, $request) {
-            $persona = Persona::create([
-                'nombre' => $datos['nombre'],
-                'apellido' => $datos['apellido'],
-                'ci' => $datos['ci'] ?? null,
-                'celular' => $datos['celular'] ?? null,
-                'tipo_persona_id' => $datos['tipo_persona_id'],
-            ]);
+    $nombre = $this->capitalizarNombre($datos['nombre']);
+    $apellido = $this->capitalizarNombre($datos['apellido']);
 
-            User::create([
-                'name' => trim($datos['nombre'].' '.$datos['apellido']),
-                'email' => $datos['email'],
-                'password' => $datos['password'],
-                'foto' => app(AlmacenFotoService::class)->guardar($request->file('foto')),
-                'persona_id' => $persona->id,
-                'role_id' => $datos['role_id'],
-                'activo' => true,
-            ]);
-        });
+    DB::transaction(function () use ($datos, $request, $nombre, $apellido) {
+        $persona = Persona::create([
+            'nombre' => $nombre,
+            'apellido' => $apellido,
+            'ci' => $datos['ci'] ?? null,
+            'celular' => $datos['celular'] ?? null,
+            'tipo_persona_id' => $datos['tipo_persona_id'],
+        ]);
 
-        return redirect('/panel/usuarios')
-            ->with('exito', "Se registró a {$datos['nombre']} {$datos['apellido']} correctamente.");
-    }
+        User::create([
+            'name' => trim($nombre . ' ' . $apellido),
+            'email' => $datos['email'],
+            'password' => $datos['password'],
+            'foto' => app(AlmacenFotoService::class)->guardar($request->file('foto')),
+            'persona_id' => $persona->id,
+            'role_id' => $datos['role_id'],
+            'activo' => true,
+        ]);
+    });
 
+    return redirect('/panel/usuarios')
+        ->with('exito', "Se registró a {$nombre} {$apellido} correctamente.");
+}
+
+private function capitalizarNombre(string $texto): string
+{
+    return preg_replace_callback(
+        '/(^|\s)(\p{L})/u',
+        fn ($m) => $m[1] . mb_strtoupper($m[2]),
+        trim($texto)
+    );
+}
     public function edit(Request $request, User $usuario): Response
     {
         $this->soloSecretaria($request);
