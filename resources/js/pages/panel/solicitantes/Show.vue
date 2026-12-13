@@ -1,9 +1,12 @@
 ﻿<script setup lang="ts">
 // Ruta en el proyecto: resources/js/pages/panel/solicitantes/Show.vue
+// Reemplaza el archivo completo.
+// Cambios: sin pago aquí (se registra en Pagos), sin estado "pagada",
+// el Decano aprueba solo con comprobante, WhatsApp con Descargar, Abrir chat y Compartir (celular).
 import ComprobanteModal from '@/components/panel/ComprobanteModal.vue';
 import PanelLayout from '@/components/panel/PanelLayout.vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 const props = defineProps<{
     usuario: { name: string; rol: string };
@@ -19,11 +22,11 @@ const props = defineProps<{
     predios: { nombre: string; fecha: string; hora_inicio: string; hora_fin: string; activo: boolean }[];
     respaldos: { id: number; tipo: string; url: string }[];
     puedeSubirRespaldo: boolean;
-    puedePagar: boolean;
+    enlacePagos: string;
     puedeDecidir: boolean;
     puedeRechazar: boolean;
     comprobante: { monto: string; tipo_prestamo: string; url: string } | null;
-    whatsapp: { numero: string | null; enlace: string; enviado_at: string | null } | null;
+    whatsapp: { numero: string | null; enviado_at: string | null } | null;
     reserva: { estado: string; tipo_prestamo: string; monto_total: string } | null;
 }>();
 
@@ -31,11 +34,9 @@ const campo =
     'mt-1 w-full rounded-lg border border-borde px-3 py-2 text-sm focus:border-[var(--primario)] focus:outline-none';
 
 const etiquetasEstado: Record<string, string> = {
-    pendiente: 'Pendiente de pago',
-    pagada: 'Pagada, esperando aprobación',
+    pendiente: 'Pendiente',
     aprobada: 'Aprobada',
     rechazada: 'Rechazada',
-    cancelada: 'Cancelada',
 };
 
 const etiquetasTipoPrestamo: Record<string, string> = {
@@ -43,24 +44,7 @@ const etiquetasTipoPrestamo: Record<string, string> = {
     cobrado: 'Cobrado',
 };
 
-// Pago: sube el comprobante y pasa la solicitud a pagada
-const formPago = useForm({
-    tipo_prestamo: 'cobrado',
-    comprobante: null as File | null,
-});
-
-function alElegirComprobante(evento: Event) {
-    formPago.comprobante = (evento.target as HTMLInputElement).files?.[0] ?? null;
-}
-
-function pagar() {
-    formPago.post(`/panel/solicitantes/${props.solicitud.id}/pagar`, {
-        forceFormData: true,
-        preserveScroll: true,
-    });
-}
-
-// Decisión del Decano: aprueba directamente, comentario opcional
+// Decano: aprueba directamente, comentario opcional
 const formAprobar = useForm({
     comentario: '',
 });
@@ -79,39 +63,81 @@ function rechazar() {
     router.post(`/panel/solicitantes/${props.solicitud.id}/rechazar`, {}, { preserveScroll: true });
 }
 
-// Comprobante en ventana difuminada
+// Comprobante en ventana difuminada (solo lectura)
 const mostrarComprobante = ref(false);
 
-// WhatsApp: abre el chat con el mensaje y el enlace, y registra el envío
-const mensajeWhatsapp = computed(() => {
-    if (!props.whatsapp) {
-        return '';
-    }
-
-    return (
-        `Hola, su solicitud ${props.solicitud.referencia} fue aprobada. ` +
-        `Aquí está su comprobante de pago: ${props.whatsapp.enlace}`
-    );
-});
-
-const enlaceWhatsapp = computed(() => {
+// WhatsApp: número en formato Bolivia (591 + 8 dígitos)
+const numeroWhatsapp = computed(() => {
     if (!props.whatsapp?.numero) {
         return null;
     }
 
     const solo = props.whatsapp.numero.replace(/\D/g, '');
-    const numero = solo.length === 8 ? `591${solo}` : solo;
 
-    return `https://wa.me/${numero}?text=${encodeURIComponent(mensajeWhatsapp.value)}`;
+    return solo.length === 8 ? `591${solo}` : solo;
 });
 
-function enviarWhatsapp() {
-    if (!enlaceWhatsapp.value) {
+const textoWhatsapp = computed(
+    () =>
+        `Hola, le enviamos el comprobante de pago de su solicitud ${props.solicitud.referencia}. ` +
+        'Adjunte la foto que se le envía a continuación.',
+);
+
+// Abre el chat del solicitante con el mensaje escrito. La foto se adjunta a mano.
+function abrirChat() {
+    if (!numeroWhatsapp.value) {
         return;
     }
 
-    window.open(enlaceWhatsapp.value, '_blank', 'noopener');
+    window.open(
+        `https://wa.me/${numeroWhatsapp.value}?text=${encodeURIComponent(textoWhatsapp.value)}`,
+        '_blank',
+        'noopener',
+    );
 
+    registrarEnvio();
+}
+
+// Descarga el comprobante a la computadora o celular
+function descargarComprobante() {
+    registrarEnvio();
+}
+
+// Compartir (celular): abre el menú del sistema con la foto adjunta
+const puedeCompartir = ref(false);
+
+onMounted(() => {
+    puedeCompartir.value =
+        /Android|iPhone|iPad/i.test(navigator.userAgent) &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function';
+});
+
+async function compartirComprobante() {
+    if (!props.comprobante) {
+        return;
+    }
+
+    try {
+        const respuesta = await fetch(props.comprobante.url, { credentials: 'same-origin' });
+        const blob = await respuesta.blob();
+        const archivo = new File([blob], `comprobante-${props.solicitud.referencia}.${blob.type.includes('pdf') ? 'pdf' : 'jpg'}`, {
+            type: blob.type,
+        });
+
+        if (!navigator.canShare({ files: [archivo] })) {
+            window.alert('Este celular no permite compartir el archivo. Usa Descargar comprobante.');
+            return;
+        }
+
+        await navigator.share({ files: [archivo], text: textoWhatsapp.value });
+        registrarEnvio();
+    } catch (error) {
+        // El usuario canceló el menú o hubo un error de red: no se registra el envío.
+    }
+}
+
+function registrarEnvio() {
     router.post(`/panel/solicitantes/${props.solicitud.id}/whatsapp`, {}, { preserveScroll: true });
 }
 
@@ -186,48 +212,11 @@ const etiquetasTipo: Record<string, string> = {
             </div>
         </section>
 
-        <!-- Pago y comprobante -->
+        <!-- Pago: se registra en el módulo Pagos -->
         <section class="mb-10">
             <h2 class="mb-4 text-lg font-semibold text-[var(--primario)]">Pago</h2>
 
-            <!-- Subir comprobante -->
-            <form
-                v-if="puedePagar"
-                class="grid max-w-3xl gap-4 rounded-xl p-4 ring-1 ring-borde"
-                @submit.prevent="pagar"
-            >
-                <p class="text-sm text-texto-suave">
-                    Sube la foto o el PDF del comprobante de pago. Solo se puede subir uno por solicitud.
-                </p>
-
-                <label class="block text-sm font-medium">
-                    Tipo de préstamo
-                    <select v-model="formPago.tipo_prestamo" :class="campo">
-                        <option value="cobrado">Cobrado (según la tarifa del predio)</option>
-                        <option value="gratuito">Gratuito (sin costo)</option>
-                    </select>
-                    <span v-if="formPago.errors.tipo_prestamo" class="text-sm text-red-600">{{ formPago.errors.tipo_prestamo }}</span>
-                </label>
-
-                <label class="block text-sm font-medium">
-                    Comprobante (PDF, JPG o PNG, máximo 5 MB)
-                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="mt-1 block w-full text-sm" @change="alElegirComprobante" />
-                    <span v-if="formPago.errors.comprobante" class="text-sm text-red-600">{{ formPago.errors.comprobante }}</span>
-                </label>
-
-                <div>
-                    <button
-                        type="submit"
-                        :disabled="formPago.processing || !formPago.comprobante"
-                        class="rounded-lg bg-[var(--primario)] px-5 py-2.5 text-sm font-semibold text-white disabled:bg-gray-400"
-                    >
-                        {{ formPago.processing ? 'Subiendo…' : 'Registrar pago' }}
-                    </button>
-                </div>
-            </form>
-
-            <!-- Comprobante ya subido: miniatura que abre la ventana -->
-            <div v-else-if="comprobante" class="flex flex-wrap items-center gap-5">
+            <div v-if="comprobante" class="flex flex-wrap items-center gap-5">
                 <button
                     type="button"
                     class="rounded-xl bg-fondo p-3 text-left ring-1 ring-borde hover:ring-[var(--primario)]"
@@ -238,12 +227,20 @@ const etiquetasTipo: Record<string, string> = {
                 </button>
 
                 <div class="text-sm">
-                    <p><span class="font-semibold">Monto pagado:</span> Bs. {{ comprobante.monto }}</p>
+                    <p><span class="font-semibold">Monto:</span> Bs. {{ comprobante.monto }}</p>
                     <p class="text-texto-suave">{{ etiquetasTipoPrestamo[comprobante.tipo_prestamo] ?? comprobante.tipo_prestamo }}</p>
                 </div>
             </div>
 
-            <p v-else class="text-sm text-texto-suave">Todavía no hay comprobante de pago para esta solicitud.</p>
+            <p v-else class="mb-3 text-sm text-texto-suave">Todavía no hay comprobante de pago para esta solicitud.</p>
+
+            <Link
+                v-if="solicitud.estado === 'pendiente' && !comprobante"
+                :href="enlacePagos"
+                class="mt-3 inline-block rounded-lg bg-[var(--primario)] px-5 py-2.5 text-sm font-semibold text-white"
+            >
+                Ir a Pagos para registrar el pago
+            </Link>
 
             <ComprobanteModal
                 v-if="mostrarComprobante && comprobante"
@@ -254,7 +251,7 @@ const etiquetasTipo: Record<string, string> = {
             />
         </section>
 
-        <!-- Decano: aprueba directamente -->
+        <!-- Decano: aprueba solo con comprobante -->
         <section class="mb-10">
             <h2 class="mb-4 text-lg font-semibold text-[var(--primario)]">Decisión del Decano</h2>
 
@@ -283,14 +280,17 @@ const etiquetasTipo: Record<string, string> = {
                 <p><span class="font-semibold">Monto:</span> Bs. {{ reserva.monto_total }}</p>
             </div>
 
-            <p v-if="!puedeDecidir && !reserva" class="text-sm text-texto-suave">
-                {{ solicitud.estado === 'rechazada' ? 'Esta solicitud fue rechazada y sus fechas quedaron libres.' : 'Esperando el pago y la decisión del Decano.' }}
+            <p v-if="!puedeDecidir && solicitud.estado === 'pendiente'" class="text-sm text-texto-suave">
+                Esperando el comprobante de pago para la decisión del Decano.
+            </p>
+            <p v-if="solicitud.estado === 'rechazada'" class="text-sm text-texto-suave">
+                Esta solicitud fue rechazada y sus fechas quedaron libres.
             </p>
         </section>
 
-        <!-- Aprobada: enviar comprobante por WhatsApp -->
-        <section v-if="whatsapp" class="mb-10">
-            <h2 class="mb-4 text-lg font-semibold text-[var(--primario)]">Enviar comprobante</h2>
+        <!-- Aprobada con comprobante: enviar por WhatsApp -->
+        <section v-if="whatsapp && comprobante" class="mb-10">
+            <h2 class="mb-4 text-lg font-semibold text-[var(--primario)]">Enviar comprobante por WhatsApp</h2>
             <div class="grid max-w-3xl gap-3 rounded-xl p-4 ring-1 ring-borde">
                 <p class="text-sm">
                     Celular del solicitante: <span class="font-semibold">{{ whatsapp.numero ?? 'no registrado' }}</span>
@@ -298,24 +298,35 @@ const etiquetasTipo: Record<string, string> = {
                 <p v-if="whatsapp.enviado_at" class="text-sm text-texto-suave">Último envío: {{ whatsapp.enviado_at }}</p>
 
                 <div class="flex flex-wrap gap-3">
-                    <button
-                        type="button"
-                        :disabled="!enlaceWhatsapp"
-                        class="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-white disabled:bg-gray-400"
-                        @click="enviarWhatsapp"
-                    >
-                        Enviar por WhatsApp
-                    </button>
                     <a
-                        v-if="comprobante"
                         :href="comprobante.url"
                         target="_blank"
                         class="rounded-lg px-5 py-2.5 text-sm font-semibold text-[var(--primario)] ring-1 ring-[var(--primario)] hover:bg-fondo"
+                        @click="descargarComprobante"
                     >
                         Descargar comprobante
                     </a>
+                    <button
+                        type="button"
+                        :disabled="!numeroWhatsapp"
+                        class="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-white disabled:bg-gray-400"
+                        @click="abrirChat"
+                    >
+                        Abrir chat de WhatsApp
+                    </button>
+                    <button
+                        v-if="puedeCompartir"
+                        type="button"
+                        class="rounded-lg bg-[var(--primario)] px-5 py-2.5 text-sm font-semibold text-white"
+                        @click="compartirComprobante"
+                    >
+                        Compartir
+                    </button>
                 </div>
-                <p v-if="!enlaceWhatsapp" class="text-sm text-red-600">Registra el celular del solicitante para enviar por WhatsApp.</p>
+                <p class="text-xs text-texto-suave">
+                    Desde computadora: descarga el comprobante, abre el chat y adjúntalo. Desde celular: usa Compartir y elige WhatsApp.
+                </p>
+                <p v-if="!numeroWhatsapp" class="text-sm text-red-600">Registra el celular del solicitante para enviar por WhatsApp.</p>
             </div>
         </section>
 
@@ -330,7 +341,7 @@ const etiquetasTipo: Record<string, string> = {
             </button>
         </section>
 
-        <!-- Proveído (comentario del Decano) -->
+        <!-- Comentario del Decano -->
         <section class="mb-10">
             <h2 class="mb-4 text-lg font-semibold text-[var(--primario)]">Comentario del Decano</h2>
             <p v-if="solicitud.proveido" class="max-w-3xl whitespace-pre-line rounded-xl bg-fondo p-4 text-sm">

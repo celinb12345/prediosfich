@@ -1,8 +1,9 @@
 <?php
 
 // Ruta en el proyecto: app/Http/Controllers/Panel/SolicitudController.php
-// Reemplaza el archivo completo. Requiere los modelos App\Models\ComprobantePago
-// (siguiente entrega) y App\Services\CalculadoraMonto.
+// Reemplaza el archivo completo.
+// Cambios: sin estado "pagada", sin pago aquí (se hace en Pagos), reserva creada al registrar,
+// el Decano aprueba solo si ya hay comprobante, WhatsApp sin enlace firmado.
 
 namespace App\Http\Controllers\Panel;
 
@@ -23,7 +24,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -34,7 +34,7 @@ class SolicitudController extends Controller
     private const ROLES_CON_ACCESO_TOTAL = ['Secretaría General', 'Decano'];
     private const ROLES_QUE_SOLICITAN = ['Secretaría General', 'Director', 'Estudiante', 'Cliente'];
     private const ROLES_QUE_RECHAZAN = ['Secretaría General', 'Decano'];
-    private const ESTADOS_FILTRABLES = ['pendiente', 'pagada', 'aprobada', 'rechazada'];
+    private const ESTADOS_FILTRABLES = ['pendiente', 'aprobada', 'rechazada'];
 
     public function __construct(private CalculadoraMonto $calculadora)
     {
@@ -89,7 +89,6 @@ class SolicitudController extends Controller
         return Inertia::render('panel/solicitantes/Create', [
             'usuario' => $this->datosUsuario($user),
             'tiposEvento' => DB::table('tipo_eventos')->orderBy('descripcion')->get(['id', 'descripcion']),
-            // Secretaría General busca al solicitante con GET /panel/solicitantes/buscar-personas
             'puedeElegirPersona' => $user->esSecretariaGeneral(),
             'personaPropia' => $user->persona_id,
             'predios' => DB::table('predios as p')
@@ -100,6 +99,9 @@ class SolicitudController extends Controller
         ]);
     }
 
+    /**
+     * Registra la solicitud, sus predios y la reserva (pendiente) con el monto calculado.
+     */
     public function store(SolicitudRequest $request): RedirectResponse
     {
         $user = $request->user();
@@ -128,6 +130,15 @@ class SolicitudController extends Controller
                         'activo' => true,
                     ]);
                 }
+
+                $monto = (float) ($this->calculadora->montoSolicitud($solicitud) ?? 0);
+
+                Reserva::create([
+                    'estado' => 'pendiente',
+                    'tipo_prestamo' => $monto > 0 ? 'cobrado' : 'gratuito',
+                    'monto_total' => $monto,
+                    'solicitud_id' => $solicitud->id,
+                ]);
 
                 return $solicitud;
             });
@@ -177,7 +188,7 @@ class SolicitudController extends Controller
     }
 
     /**
-     * Vista previa del monto por predio, según predio, fecha y horario.
+     * Vista previa del monto por predio.
      * GET /panel/solicitantes/vista-previa?predio_id=..&hora_inicio=..&hora_fin=..&persona_id=..
      */
     public function vistaPrevia(Request $request): JsonResponse
@@ -200,7 +211,7 @@ class SolicitudController extends Controller
             ? DB::table('personas')->where('id', $personaId)->value('tipo_persona_id')
             : null;
 
-               $monto = $this->calculadora->montoPredio(
+        $monto = $this->calculadora->montoPredio(
             (int) $datos['predio_id'],
             $tipoPersonaId !== null ? (int) $tipoPersonaId : null,
             $datos['hora_inicio'],
@@ -265,6 +276,7 @@ class SolicitudController extends Controller
 
         $reserva = Reserva::where('solicitud_id', $solicitud->id)->first();
         $comprobante = ComprobantePago::where('solicitud_id', $solicitud->id)->first();
+        $pendiente = $solicitud->estado === 'pendiente';
 
         return Inertia::render('panel/solicitantes/Show', [
             'usuario' => $this->datosUsuario($user),
@@ -304,24 +316,20 @@ class SolicitudController extends Controller
                     'tipo' => $r->tipo,
                     'url' => asset('storage/'.$r->archivo),
                 ]),
-            'puedeSubirRespaldo' => $solicitud->estado === 'pendiente',
-            'puedePagar' => $solicitud->estado === 'pendiente'
-                && ($this->verTodas($user) || (int) $datos->persona_id === (int) $user->persona_id),
-            'puedeDecidir' => $this->esDecano($user) && $solicitud->estado === 'pagada',
-            'puedeRechazar' => in_array($solicitud->estado, ['pendiente', 'pagada'], true)
-                && in_array($user->rol?->descripcion, self::ROLES_QUE_RECHAZAN, true),
+            'puedeSubirRespaldo' => $pendiente,
+            // El comprobante se sube en el módulo Pagos, no aquí.
+            'enlacePagos' => '/panel/pagos',
+            // El Decano aprueba solo si la solicitud está pendiente y ya hay comprobante.
+            'puedeDecidir' => $this->esDecano($user) && $pendiente && $comprobante !== null,
+            'puedeRechazar' => $pendiente && in_array($user->rol?->descripcion, self::ROLES_QUE_RECHAZAN, true),
             'comprobante' => $comprobante ? [
                 'monto' => number_format((float) $comprobante->monto, 2, '.', ','),
                 'tipo_prestamo' => $comprobante->tipo_prestamo,
                 'url' => route('panel.solicitantes.comprobante', $solicitud->id),
             ] : null,
-            'whatsapp' => $solicitud->estado === 'aprobada' && $comprobante ? [
+            // Envío por WhatsApp: sin enlace firmado. Se usa descarga + chat o Compartir.
+            'whatsapp' => $comprobante ? [
                 'numero' => $datos->celular,
-                'enlace' => URL::temporarySignedRoute(
-                    'panel.solicitantes.comprobante',
-                    now()->addDays(7),
-                    ['solicitud' => $solicitud->id],
-                ),
                 'enviado_at' => $datos->whatsapp_enviado_at
                     ? Carbon::parse($datos->whatsapp_enviado_at)->format('d/m/Y H:i')
                     : null,
@@ -349,72 +357,7 @@ class SolicitudController extends Controller
     }
 
     /**
-     * Pago al contado: sube el comprobante y pasa la solicitud de pendiente a pagada.
-     * Lo puede subir el solicitante o Secretaría General. Si ya existe, no se sobrescribe.
-     */
-    public function pagar(Request $request, Solicitud $solicitud): RedirectResponse
-    {
-        $user = $request->user();
-        $this->autorizarVer($user, $solicitud);
-
-        $datos = $request->validate([
-            'tipo_prestamo' => ['required', 'in:gratuito,cobrado'],
-            'comprobante' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
-        ], [
-            'comprobante.required' => 'Sube la foto o el PDF del comprobante de pago.',
-            'comprobante.mimes' => 'El comprobante debe ser PDF, JPG o PNG.',
-            'comprobante.max' => 'El comprobante no puede pesar más de 5 MB.',
-        ]);
-
-        if (ComprobantePago::where('solicitud_id', $solicitud->id)->exists()) {
-            return back()->withErrors([
-                'comprobante' => 'Esta solicitud ya tiene un comprobante. No se puede reemplazar.',
-            ]);
-        }
-
-        $archivoGuardado = null;
-
-        try {
-            DB::transaction(function () use ($request, $user, $solicitud, $datos, &$archivoGuardado) {
-                $actual = Solicitud::whereKey($solicitud->id)->lockForUpdate()->firstOrFail();
-
-                abort_unless($actual->estado === 'pendiente', 422, 'Solo se puede pagar una solicitud pendiente.');
-
-                $monto = $datos['tipo_prestamo'] === 'gratuito'
-                    ? 0.0
-                    : $this->calculadora->montoSolicitud($actual);
-
-                $nombre = Str::uuid().'.'.$request->file('comprobante')->extension();
-                $disco = $this->discoComprobantes();
-                $disco->putFileAs('', $request->file('comprobante'), $nombre);
-                $archivoGuardado = $nombre;
-
-                ComprobantePago::create([
-                    'solicitud_id' => $actual->id,
-                    'archivo' => $nombre,
-                    'tipo_prestamo' => $datos['tipo_prestamo'],
-                    'monto' => $monto,
-                    'subido_por' => $user->id,
-                ]);
-
-                $actual->update(['estado' => 'pagada']);
-            });
-        } catch (QueryException) {
-            // Otra persona subió el comprobante al mismo tiempo (unique en solicitud_id).
-            if ($archivoGuardado) {
-                $this->discoComprobantes()->delete($archivoGuardado);
-            }
-
-            return back()->withErrors([
-                'comprobante' => 'Esta solicitud ya tiene un comprobante. No se puede reemplazar.',
-            ]);
-        }
-
-        return redirect("/panel/solicitantes/{$solicitud->id}");
-    }
-
-    /**
-     * Sirve el comprobante. Requiere sesión iniciada. El enlace de WhatsApp va firmado y vence en 7 días.
+     * Sirve el comprobante. Requiere sesión iniciada y acceso a la solicitud.
      */
     public function verComprobante(Request $request, Solicitud $solicitud): BinaryFileResponse
     {
@@ -429,12 +372,12 @@ class SolicitudController extends Controller
     }
 
     /**
-     * Se llama cuando Secretaría o el solicitante presionan "Enviar por WhatsApp".
+     * Se llama cuando Secretaría o el solicitante registran que enviaron el comprobante por WhatsApp.
      */
     public function marcarWhatsapp(Request $request, Solicitud $solicitud): JsonResponse
     {
         $this->autorizarVer($request->user(), $solicitud);
-        abort_unless($solicitud->estado === 'aprobada', 422, 'Solo se envía el comprobante de solicitudes aprobadas.');
+        abort_unless(ComprobantePago::where('solicitud_id', $solicitud->id)->exists(), 422, 'La solicitud no tiene comprobante.');
 
         $solicitud->update(['whatsapp_enviado_at' => now()]);
 
@@ -442,8 +385,7 @@ class SolicitudController extends Controller
     }
 
     /**
-     * El Decano aprueba directamente. El comentario es opcional y se guarda como proveído.
-     * Solo se aprueba si la solicitud ya está pagada (con comprobante).
+     * El Decano aprueba. Requiere estado pendiente y comprobante. El comentario es opcional.
      */
     public function aprobar(Request $request, Solicitud $solicitud): RedirectResponse
     {
@@ -456,9 +398,13 @@ class SolicitudController extends Controller
         DB::transaction(function () use ($datos, $solicitud) {
             $actual = Solicitud::whereKey($solicitud->id)->lockForUpdate()->firstOrFail();
 
-            abort_unless($actual->estado === 'pagada', 422, 'Solo se pueden aprobar solicitudes pagadas.');
+            abort_unless($actual->estado === 'pendiente', 422, 'Solo se aprueban solicitudes pendientes.');
+            abort_unless(
+                ComprobantePago::where('solicitud_id', $actual->id)->exists(),
+                422,
+                'Falta el comprobante de pago. El Decano solo puede aprobar con comprobante.',
+            );
 
-            $comprobante = ComprobantePago::where('solicitud_id', $actual->id)->firstOrFail();
             $comentario = trim((string) ($datos['comentario'] ?? ''));
 
             $actual->update([
@@ -466,12 +412,8 @@ class SolicitudController extends Controller
                 'proveido' => $comentario !== '' ? $comentario : $actual->proveido,
             ]);
 
-            Reserva::create([
-                'estado' => 'pendiente',
-                'tipo_prestamo' => $comprobante->tipo_prestamo,
-                'monto_total' => $comprobante->monto,
-                'solicitud_id' => $actual->id,
-            ]);
+            // La reserva ya existe desde el registro. Aquí solo cambia de estado.
+            Reserva::where('solicitud_id', $actual->id)->update(['estado' => 'aprobada']);
         });
 
         return redirect("/panel/solicitantes/{$solicitud->id}");
@@ -484,11 +426,7 @@ class SolicitudController extends Controller
         DB::transaction(function () use ($solicitud) {
             $actual = Solicitud::whereKey($solicitud->id)->lockForUpdate()->firstOrFail();
 
-            abort_unless(
-                in_array($actual->estado, ['pendiente', 'pagada'], true),
-                422,
-                'Solo se pueden rechazar solicitudes pendientes o pagadas.',
-            );
+            abort_unless($actual->estado === 'pendiente', 422, 'Solo se pueden rechazar solicitudes pendientes.');
 
             $actual->update(['estado' => 'rechazada']);
 
@@ -535,6 +473,4 @@ class SolicitudController extends Controller
             'rol' => $usuario->rol?->descripcion,
         ];
     }
-
-    
 }
