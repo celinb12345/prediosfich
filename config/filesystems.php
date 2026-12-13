@@ -60,6 +60,12 @@ return [
             'report' => false,
         ],
 
+                'comprobantes' => [
+            'driver' => 'local',
+            'root' => storage_path('app/comprobantes'),
+            'throw' => false,
+        ],
+
     ],
 
     /*
