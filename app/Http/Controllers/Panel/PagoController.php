@@ -1,12 +1,14 @@
 <?php
 
+// Ruta en el proyecto: app/Http/Controllers/Panel/PagoController.php
+// Reemplaza el archivo completo. Solo pago al contado: el solicitante o Secretaría
+// suben el comprobante, queda pendiente hasta que el Decano apruebe la solicitud.
+// Ya no hay cuotas, cobros ni deudores.
+
 namespace App\Http\Controllers\Panel;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Panel\RegistrarCuotaRequest;
-use App\Http\Requests\Panel\RegistrarPagoRequest;
-use App\Models\Cuota;
-use App\Models\Pago;
+use App\Models\ComprobantePago;
 use App\Models\Reserva;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -14,86 +16,66 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class PagoController extends Controller
 {
-    private const DIAS_CUOTA_1 = 30;
-    private const DIAS_CUOTA_2 = 60;
+    private const ROLES_QUE_VEN_TODO = ['Secretaría General', 'Decano'];
 
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $this->marcarVencidas();
-
-        $verTodas = $user->esSecretariaGeneral();
+        $verTodo = $this->verTodo($user);
 
         $filas = DB::table('reservas as r')
             ->join('solicitudes as s', 's.id', '=', 'r.solicitud_id')
             ->join('personas as p', 'p.id', '=', 's.persona_id')
+            ->leftJoin('comprobantes_pago as cp', 'cp.solicitud_id', '=', 's.id')
             ->where('r.tipo_prestamo', 'cobrado')
-            ->when(! $verTodas, fn ($q) => $q->where('s.persona_id', $user->persona_id))
+            ->when(! $verTodo, fn ($q) => $q->where('s.persona_id', $user->persona_id))
             ->orderByDesc('r.created_at')
-            ->select([
+            ->get([
                 'r.id',
-                's.referencia',
-                'p.nombre as persona_nombre',
-                'p.apellido as persona_apellido',
+                'r.estado',
                 'r.monto_total',
-                'r.estado as estado_reserva',
+                's.referencia',
+                'p.nombre',
+                'p.apellido',
+                'cp.id as comprobante_id',
             ])
-            ->paginate(10)
-            ->withQueryString()
-            ->through(function ($f) {
-                $resumen = $this->resumenPagos((int) $f->id);
-
-                return [
-                    'id' => $f->id,
-                    'referencia' => $f->referencia,
-                    'solicitante' => trim($f->persona_nombre.' '.$f->persona_apellido),
-                    'monto_total' => number_format((float) $f->monto_total, 2, '.', ','),
-                    'forma' => $resumen['forma'],
-                    'pagado' => $resumen['pagado'],
-                    'vencidas' => $resumen['vencidas'],
-                    'estado_reserva' => $f->estado_reserva,
-                ];
-            });
+            ->map(fn ($f) => [
+                'id' => $f->id,
+                'referencia' => $f->referencia,
+                'solicitante' => trim($f->nombre.' '.$f->apellido),
+                'monto_total' => number_format((float) $f->monto_total, 2, '.', ','),
+                'situacion' => $this->situacion($f->estado, $f->comprobante_id !== null),
+            ]);
 
         return Inertia::render('panel/pagos/Index', [
             'usuario' => $this->datosUsuario($user),
             'filas' => $filas,
-            'alertasDeudores' => $verTodas ? \App\Support\DeudasCuotas::alertas() : [],
-            'puedeVerDeudores' => $verTodas,
         ]);
     }
+
     public function show(Request $request, Reserva $reserva): Response
     {
         $user = $request->user();
-        $this->marcarVencidas();
 
         $solicitud = DB::table('solicitudes as s')
             ->join('personas as p', 'p.id', '=', 's.persona_id')
             ->where('s.id', $reserva->solicitud_id)
-            ->first(['s.referencia', 's.persona_id', 'p.nombre', 'p.apellido']);
+            ->first(['s.id', 's.referencia', 's.persona_id', 'p.nombre', 'p.apellido']);
 
-        abort_unless(
-            $user->esSecretariaGeneral() || (int) $solicitud->persona_id === (int) $user->persona_id,
-            403
-        );
+        abort_unless($this->verTodo($user) || (int) $solicitud->persona_id === (int) $user->persona_id, 403);
         abort_unless($reserva->tipo_prestamo === 'cobrado', 404);
 
-        $pago = Pago::where('reserva_id', $reserva->id)->first();
-        $cuotas = $pago
-            ? Cuota::where('pago_id', $pago->id)->orderBy('nro_cuota')->get()
-            : collect();
-
-        $total = (float) $reserva->monto_total;
-        $pagado = (float) $cuotas->where('estado', 'pagada')->sum('monto');
-        $activa = in_array($reserva->estado, ['pendiente', 'confirmada'], true);
-        $esSecretaria = $user->esSecretariaGeneral();
-        $cuota1Pagada = $cuotas->firstWhere('nro_cuota', 1)?->estado === 'pagada';
+        $comprobante = ComprobantePago::where('solicitud_id', $solicitud->id)->first();
+        $puedeSubir = $comprobante === null
+            && $reserva->estado === 'pendiente'
+            && ($this->esSecretaria($user) || (int) $solicitud->persona_id === (int) $user->persona_id);
 
         return Inertia::render('panel/pagos/Show', [
             'usuario' => $this->datosUsuario($user),
@@ -101,186 +83,100 @@ class PagoController extends Controller
                 'id' => $reserva->id,
                 'referencia' => $solicitud->referencia,
                 'solicitante' => trim($solicitud->nombre.' '.$solicitud->apellido),
-                'estado' => $reserva->estado,
-                'monto_total' => number_format($total, 2, '.', ','),
+                'monto_total' => number_format((float) $reserva->monto_total, 2, '.', ','),
+                'situacion' => $this->situacion($reserva->estado, $comprobante !== null),
             ],
-            'pago' => $pago ? [
-                'forma_pago' => $pago->forma_pago === 'contado' ? 'Contado' : 'Crédito en 2 cuotas',
-                'fecha' => Carbon::parse($pago->fecha)->format('d/m/Y'),
+            'comprobante' => $comprobante ? [
+                'url' => route('panel.solicitantes.comprobante', $solicitud->id),
+                'subido_at' => Carbon::parse($comprobante->created_at)->format('d/m/Y H:i'),
             ] : null,
-            'cuotas' => $cuotas->map(fn (Cuota $c) => [
-                'id' => $c->id,
-                'nro' => (int) $c->nro_cuota,
-                'monto' => number_format((float) $c->monto, 2, '.', ','),
-                'monto_numero' => round((float) $c->monto, 2),
-                'vencimiento' => $c->fecha_vencimiento->format('d/m/Y'),
-                'vencimiento_iso' => $c->fecha_vencimiento->format('Y-m-d'),
-                'fecha_pago' => $c->fecha_pago?->format('d/m/Y H:i'),
-                'estado' => $c->estado,
-                'nro_comprobante' => $c->nro_comprobante,
-                'url' => $c->comprobante ? asset('storage/'.$c->comprobante) : null,
-                'medio_pago' => $c->medio_pago,
-                'puede_qr' => $activa
-                    && in_array($c->estado, ['pendiente', 'vencida'], true)
-                    && ((int) $c->nro_cuota !== 2 || $cuota1Pagada),
-                'url_generar_qr' => route('panel.cuotas.qr.generar', $c->id),
-            ])->values(),
-            'resumen' => [
-                'pagado' => number_format($pagado, 2, '.', ','),
-                'saldo' => number_format($total - $pagado, 2, '.', ','),
-            ],
-            'puedeRegistrarPago' => $esSecretaria && $activa && $pago === null,
-            'puedeCobrar' => $esSecretaria && $activa && $pago !== null,
-            'puedeEditarPlan' => $esSecretaria && $activa && $pago !== null && $pago->forma_pago === 'credito_2_cuotas',
+            'puedeSubir' => $puedeSubir,
+            'solicitudId' => $solicitud->id,
         ]);
     }
 
-    public function registrarPago(RegistrarPagoRequest $request, Reserva $reserva): RedirectResponse
+    /**
+     * Sube el comprobante del pago. Solo uno por solicitud; no se reemplaza.
+     * POST /panel/pagos/{reserva}/comprobante
+     */
+    public function subirComprobante(Request $request, Reserva $reserva): RedirectResponse
     {
-        abort_unless($request->user()->esSecretariaGeneral(), 403);
-        $forma = $request->validated('forma_pago');
+        $user = $request->user();
+
+        $solicitud = DB::table('solicitudes')->where('id', $reserva->solicitud_id)->first(['id', 'persona_id']);
+
+        abort_unless(
+            $this->esSecretaria($user) || (int) $solicitud->persona_id === (int) $user->persona_id,
+            403,
+        );
+        abort_unless($reserva->tipo_prestamo === 'cobrado', 422, 'Esta reserva es gratuita, no requiere pago.');
+
+        $datos = $request->validate([
+            'comprobante' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+        ], [
+            'comprobante.required' => 'Sube la foto o el PDF del comprobante de pago.',
+            'comprobante.mimes' => 'El comprobante debe ser PDF, JPG o PNG.',
+            'comprobante.max' => 'El comprobante no puede pesar más de 5 MB.',
+        ]);
+
+        if (ComprobantePago::where('solicitud_id', $solicitud->id)->exists()) {
+            return back()->withErrors([
+                'comprobante' => 'Esta solicitud ya tiene un comprobante. No se puede reemplazar.',
+            ]);
+        }
+
+        $nombre = Str::uuid().'.'.$request->file('comprobante')->extension();
+        $this->discoComprobantes()->putFileAs('', $request->file('comprobante'), $nombre);
 
         try {
-            DB::transaction(function () use ($reserva, $forma) {
-                $reserva = Reserva::whereKey($reserva->id)->lockForUpdate()->firstOrFail();
-
-                abort_unless($reserva->tipo_prestamo === 'cobrado', 422, 'Esta reserva es gratuita y no tiene pagos.');
-                abort_unless(in_array($reserva->estado, ['pendiente', 'confirmada'], true), 422, 'La reserva no está activa.');
-
-                if (Pago::where('reserva_id', $reserva->id)->exists()) {
-                    throw ValidationException::withMessages([
-                        'forma_pago' => 'Esta reserva ya tiene un pago registrado.',
-                    ]);
-                }
-
-                $total = (float) $reserva->monto_total;
-
-                $pago = Pago::create([
-                    'forma_pago' => $forma,
-                    'monto_total' => $total,
-                    'fecha' => now(),
-                    'reserva_id' => $reserva->id,
-                ]);
-
-                if ($forma === 'contado') {
-                    Cuota::create([
-                        'nro_cuota' => 1,
-                        'monto' => $total,
-                        'fecha_vencimiento' => now()->toDateString(),
-                        'fecha_pago' => now(),
-                        'estado' => 'pagada',
-                        'pago_id' => $pago->id,
-                    ]);
-
-                    $reserva->update(['estado' => 'confirmada']);
-
-                    return;
-                }
-
-                $mitad = round($total / 2, 2);
-
-                Cuota::create([
-                    'nro_cuota' => 1,
-                    'monto' => $mitad,
-                    'fecha_vencimiento' => now()->addDays(self::DIAS_CUOTA_1)->toDateString(),
-                    'estado' => 'pendiente',
-                    'pago_id' => $pago->id,
-                ]);
-
-                Cuota::create([
-                    'nro_cuota' => 2,
-                    'monto' => round($total - $mitad, 2),
-                    'fecha_vencimiento' => now()->addDays(self::DIAS_CUOTA_2)->toDateString(),
-                    'estado' => 'pendiente',
-                    'pago_id' => $pago->id,
-                ]);
-            });
+            ComprobantePago::create([
+                'solicitud_id' => $solicitud->id,
+                'archivo' => $nombre,
+                'tipo_prestamo' => 'cobrado',
+                'monto' => $reserva->monto_total,
+                'subido_por' => $user->id,
+            ]);
         } catch (QueryException) {
+            // Alguien subió el comprobante al mismo tiempo.
+            $this->discoComprobantes()->delete($nombre);
+
             return back()->withErrors([
-                'forma_pago' => 'No se pudo registrar el pago. Intenta de nuevo.',
+                'comprobante' => 'Esta solicitud ya tiene un comprobante. No se puede reemplazar.',
             ]);
         }
 
         return redirect("/panel/pagos/{$reserva->id}");
     }
 
-    public function cobrar(RegistrarCuotaRequest $request, Reserva $reserva): RedirectResponse
+    private function situacion(string $estadoReserva, bool $tieneComprobante): string
     {
-        abort_unless($request->user()->esSecretariaGeneral(), 403);
-        $datos = $request->validated();
-
-        $pago = Pago::where('reserva_id', $reserva->id)->first();
-        abort_unless($pago, 422, 'Esta reserva todavía no tiene un pago registrado.');
-
-        try {
-            DB::transaction(function () use ($request, $reserva, $pago, $datos) {
-                abort_unless(in_array($reserva->estado, ['pendiente', 'confirmada'], true), 422, 'La reserva no está activa.');
-
-                $cuota = Cuota::whereKey($datos['cuota_id'])->lockForUpdate()->firstOrFail();
-                abort_unless((int) $cuota->pago_id === (int) $pago->id, 422, 'La cuota no pertenece a esta reserva.');
-
-                if ($cuota->estado === 'pagada') {
-                    throw ValidationException::withMessages([
-                        'cuota_id' => 'Esta cuota ya está pagada.',
-                    ]);
-                }
-
-                if ((int) $cuota->nro_cuota === 2) {
-                    $primera = Cuota::where('pago_id', $pago->id)->where('nro_cuota', 1)->first();
-
-                    if (! $primera || $primera->estado !== 'pagada') {
-                        throw ValidationException::withMessages([
-                            'cuota_id' => 'Primero debe pagarse la cuota 1.',
-                        ]);
-                    }
-                }
-
-                $comprobante = $request->hasFile('comprobante')
-                    ? $request->file('comprobante')->store('comprobantes_pago', 'public')
-                    : null;
-
-                $cuota->update([
-                    'estado' => 'pagada',
-                    'fecha_pago' => now(),
-                    'nro_comprobante' => $datos['nro_comprobante'] ?? null,
-                    'comprobante' => $comprobante,
-                ]);
-
-                Reserva::whereKey($reserva->id)
-                    ->where('estado', 'pendiente')
-                    ->update(['estado' => 'confirmada']);
-            });
-        } catch (QueryException) {
-            return back()->withErrors([
-                'cuota_id' => 'No se pudo registrar el cobro. Intenta de nuevo.',
-            ]);
+        if ($estadoReserva === 'confirmada') {
+            return 'Aprobado por el Decano';
         }
 
-        return redirect("/panel/pagos/{$reserva->id}");
-    }
-
-    private function marcarVencidas(): void
-    {
-        Cuota::where('estado', 'pendiente')
-            ->where('fecha_vencimiento', '<', now()->toDateString())
-            ->update(['estado' => 'vencida']);
-    }
-
-    private function resumenPagos(int $reservaId): array
-    {
-        $pago = Pago::where('reserva_id', $reservaId)->first();
-
-        if (! $pago) {
-            return ['forma' => 'Sin pago', 'pagado' => '0.00', 'vencidas' => 0];
+        if ($estadoReserva === 'cancelada') {
+            return 'Cancelado';
         }
 
-        $cuotas = Cuota::where('pago_id', $pago->id)->get();
+        return $tieneComprobante ? 'Pendiente de aprobación del Decano' : 'Sin comprobante';
+    }
 
-        return [
-            'forma' => $pago->forma_pago === 'contado' ? 'Contado' : 'Crédito 2 cuotas',
-            'pagado' => number_format((float) $cuotas->where('estado', 'pagada')->sum('monto'), 2, '.', ','),
-            'vencidas' => $cuotas->where('estado', 'vencida')->count(),
-        ];
+    private function discoComprobantes(): \Illuminate\Contracts\Filesystem\Filesystem
+    {
+        return Storage::build([
+            'driver' => 'local',
+            'root' => storage_path('app/comprobantes'),
+        ]);
+    }
+
+    private function verTodo(User $user): bool
+    {
+        return in_array($user->rol?->descripcion, self::ROLES_QUE_VEN_TODO, true);
+    }
+
+    private function esSecretaria(User $user): bool
+    {
+        return $user->esSecretariaGeneral();
     }
 
     private function datosUsuario(User $usuario): array

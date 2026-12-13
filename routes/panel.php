@@ -105,13 +105,8 @@ Route::middleware('auth')->group(function () {
     Route::prefix('panel/pagos')->name('panel.pagos.')->group(function () {
         Route::get('/', [PagoController::class, 'index'])->name('index');
 
-        // Debe ir antes de /{reserva}, si no Laravel lo toma como un número de reserva
-        Route::get('/deudores', [DeudorController::class, 'index'])->name('deudores');
-
-        Route::get('/{reserva}', [PagoController::class, 'show'])->name('show');
-        Route::post('/{reserva}/pago', [PagoController::class, 'registrarPago'])->name('registrar');
-        Route::post('/{reserva}/cobrar', [PagoController::class, 'cobrar'])->name('cobrar');
-        Route::put('/{reserva}/plan', [PlanCuotasController::class, 'update'])->name('plan.update');
+       
+       Route::post('/{reserva}/comprobante', [PagoController::class, 'subirComprobante'])->name('comprobante');
     });
 
     // Cobro por QR (fuera de los grupos anteriores para que las rutas tengan la dirección correcta)
