@@ -1,7 +1,9 @@
 ﻿<script setup lang="ts">
+// Ruta en el proyecto: resources/js/pages/panel/solicitantes/Create.vue
+import BuscadorPersona from '@/components/panel/BuscadorPersona.vue';
 import PanelLayout from '@/components/panel/PanelLayout.vue';
 import { Link, useForm } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 
 type Fila = {
     predio_id: number | string;
@@ -19,7 +21,6 @@ type FormularioSolicitud = {
 const props = defineProps<{
     usuario: { name: string; rol: string };
     tiposEvento: { id: number; descripcion: string }[];
-    personas: { id: number; nombre: string; apellido: string }[];
     puedeElegirPersona: boolean;
     personaPropia: number | null;
     predios: { id: number; nombre: string; capacidad: number | null; tipo: string }[];
@@ -34,8 +35,7 @@ const form = useForm<FormularioSolicitud>({
     predios: [{ predio_id: '', fecha: '', hora_inicio: '', hora_fin: '' }],
 });
 
-// Inertia solo tipa las claves fijas de errors; los errores de cada fila
-// llegan con claves dinámicas como "predios.0.fecha", por eso se leen aquí.
+// Errores de cada fila llegan con claves dinámicas como "predios.0.fecha"
 const erroresDinamicos = form.errors as Record<string, string | undefined>;
 
 function errorFila(indice: number, atributo: keyof Fila): string | undefined {
@@ -52,7 +52,7 @@ function filaCompleta(fila: Fila): boolean {
     );
 }
 
-// Choque entre filas de esta misma solicitud (se revisa sin ir al servidor)
+// Choque entre filas de esta misma solicitud (sin ir al servidor)
 function cruceConOtraFila(indice: number): boolean {
     const fila = form.predios[indice];
     if (!filaCompleta(fila)) {
@@ -116,7 +116,6 @@ async function verificarDisponibilidad(): Promise<void> {
         }),
     );
 
-    // Si el usuario cambió algo mientras se consultaba, esta respuesta ya no sirve
     if (actual === version) {
         ocupados.value = resultados;
     }
@@ -129,6 +128,59 @@ watch(
         temporizador = setTimeout(verificarDisponibilidad, 400);
     },
     { deep: true },
+);
+
+// Vista previa del monto por fila (horas y monto según la tarifa vigente)
+const vistas = reactive<Record<number, { horas: number; monto: number | null; sin_tarifa: boolean } | null>>({});
+let versionVista = 0;
+
+async function actualizarVistasPrevias(): Promise<void> {
+    const actual = ++versionVista;
+    const nuevas: Record<number, { horas: number; monto: number | null; sin_tarifa: boolean } | null> = {};
+
+    await Promise.all(
+        form.predios.map(async (fila, i) => {
+            if (!filaCompleta(fila)) {
+                nuevas[i] = null;
+                return;
+            }
+
+            const parametros = new URLSearchParams({
+                predio_id: String(fila.predio_id),
+                hora_inicio: fila.hora_inicio,
+                hora_fin: fila.hora_fin,
+            });
+
+            if (props.puedeElegirPersona && form.persona_id !== '') {
+                parametros.set('persona_id', String(form.persona_id));
+            }
+
+            try {
+                const respuesta = await fetch(`/panel/solicitantes/vista-previa?${parametros.toString()}`, {
+                    headers: { Accept: 'application/json' },
+                });
+
+                nuevas[i] = respuesta.ok ? await respuesta.json() : null;
+            } catch {
+                nuevas[i] = null;
+            }
+        }),
+    );
+
+    if (actual === versionVista) {
+        Object.keys(vistas).forEach((k) => delete vistas[Number(k)]);
+        Object.assign(vistas, nuevas);
+    }
+}
+
+watch(
+    () => [form.predios, form.persona_id],
+    () => actualizarVistasPrevias(),
+    { deep: true },
+);
+
+const totalEstimado = computed(() =>
+    Object.values(vistas).reduce((suma, v) => suma + (v && v.monto !== null ? v.monto : 0), 0),
 );
 
 function mensajeFila(indice: number): string | null {
@@ -153,6 +205,10 @@ function quitarFila(indice: number) {
 
 function guardar() {
     form.post('/panel/solicitantes');
+}
+
+function formatoBs(valor: number): string {
+    return `Bs. ${valor.toFixed(2)}`;
 }
 </script>
 
@@ -185,14 +241,10 @@ function guardar() {
 
         <form class="grid max-w-4xl gap-6" @submit.prevent="guardar">
             <div class="grid gap-5 sm:grid-cols-2">
-                <label v-if="puedeElegirPersona" class="block text-sm font-medium">
-                    Solicitante
-                    <select v-model="form.persona_id" :class="campo">
-                        <option value="" disabled>Selecciona una persona</option>
-                        <option v-for="p in personas" :key="p.id" :value="p.id">{{ p.apellido }}, {{ p.nombre }}</option>
-                    </select>
-                    <span v-if="form.errors.persona_id" class="text-sm text-red-600">{{ form.errors.persona_id }}</span>
-                </label>
+                <div v-if="puedeElegirPersona" class="block text-sm font-medium">
+                    <span>Solicitante</span>
+                    <BuscadorPersona v-model="form.persona_id" :error="form.errors.persona_id" />
+                </div>
 
                 <label class="block text-sm font-medium">
                     Tipo de evento
@@ -221,40 +273,37 @@ function guardar() {
                                 {{ p.nombre }} ({{ p.tipo }}{{ p.capacidad ? ', ' + p.capacidad + ' personas' : '' }})
                             </option>
                         </select>
-                        <span v-if="errorFila(i, 'predio_id')" class="text-sm text-red-600">
-                            {{ errorFila(i, 'predio_id') }}
-                        </span>
+                        <span v-if="errorFila(i, 'predio_id')" class="text-sm text-red-600">{{ errorFila(i, 'predio_id') }}</span>
                     </label>
 
                     <label class="block text-sm font-medium">
                         Fecha
                         <input v-model="fila.fecha" type="date" :class="campo" />
-                        <span v-if="errorFila(i, 'fecha')" class="text-sm text-red-600">
-                            {{ errorFila(i, 'fecha') }}
-                        </span>
+                        <span v-if="errorFila(i, 'fecha')" class="text-sm text-red-600">{{ errorFila(i, 'fecha') }}</span>
                     </label>
 
                     <label class="block text-sm font-medium">
                         Hora inicio
                         <input v-model="fila.hora_inicio" type="time" :class="campo" />
-                        <span v-if="errorFila(i, 'hora_inicio')" class="text-sm text-red-600">
-                            {{ errorFila(i, 'hora_inicio') }}
-                        </span>
+                        <span v-if="errorFila(i, 'hora_inicio')" class="text-sm text-red-600">{{ errorFila(i, 'hora_inicio') }}</span>
                     </label>
 
                     <label class="block text-sm font-medium">
                         Hora fin
                         <input v-model="fila.hora_fin" type="time" :class="campo" />
-                        <span v-if="errorFila(i, 'hora_fin')" class="text-sm text-red-600">
-                            {{ errorFila(i, 'hora_fin') }}
-                        </span>
+                        <span v-if="errorFila(i, 'hora_fin')" class="text-sm text-red-600">{{ errorFila(i, 'hora_fin') }}</span>
                     </label>
 
-                    <p
-                        v-if="mensajeFila(i)"
-                        class="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white sm:col-span-6"
-                    >
+                    <p v-if="mensajeFila(i)" class="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white sm:col-span-6">
                         {{ mensajeFila(i) }}
+                    </p>
+
+                    <p v-else-if="vistas[i]" class="rounded-lg bg-fondo px-3 py-2 text-sm sm:col-span-6">
+                        <span class="font-semibold">{{ vistas[i]!.horas }} h</span>
+                        <span v-if="vistas[i]!.sin_tarifa" class="ml-2 text-red-600">
+                            No hay tarifa vigente para este tipo de persona.
+                        </span>
+                        <span v-else class="ml-2">Monto estimado: <span class="font-semibold">{{ formatoBs(vistas[i]!.monto ?? 0) }}</span></span>
                     </p>
 
                     <div class="flex items-end sm:col-span-6">
@@ -268,6 +317,11 @@ function guardar() {
                         </button>
                     </div>
                 </div>
+
+                <p v-if="totalEstimado > 0" class="mb-3 text-sm">
+                    Total estimado de la solicitud: <span class="font-semibold">{{ formatoBs(totalEstimado) }}</span>
+                    <span class="text-texto-suave">(el monto final se confirma al registrar el pago)</span>
+                </p>
 
                 <span v-if="form.errors.predios" class="mb-3 block text-sm text-red-600">{{ form.errors.predios }}</span>
 
@@ -288,7 +342,10 @@ function guardar() {
                 >
                     Enviar solicitud
                 </button>
-                <Link href="/panel/solicitantes" class="rounded-lg px-5 py-2.5 text-sm font-semibold text-texto-suave ring-1 ring-borde hover:bg-fondo">
+                <Link
+                    href="/panel/solicitantes"
+                    class="rounded-lg px-5 py-2.5 text-sm font-semibold text-texto-suave ring-1 ring-borde hover:bg-fondo"
+                >
                     Cancelar
                 </Link>
             </div>
