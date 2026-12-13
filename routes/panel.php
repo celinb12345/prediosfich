@@ -105,7 +105,7 @@ Route::middleware('auth')->group(function () {
     Route::prefix('panel/pagos')->name('panel.pagos.')->group(function () {
         Route::get('/', [PagoController::class, 'index'])->name('index');
 
-       
+       Route::get('/{reserva}', [PagoController::class, 'show'])->name('show');
        Route::post('/{reserva}/comprobante', [PagoController::class, 'subirComprobante'])->name('comprobante');
     });
 
