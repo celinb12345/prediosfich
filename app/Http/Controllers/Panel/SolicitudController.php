@@ -413,7 +413,7 @@ class SolicitudController extends Controller
             ]);
 
             // La reserva ya existe desde el registro. Aquí solo cambia de estado.
-            Reserva::where('solicitud_id', $actual->id)->update(['estado' => 'aprobada']);
+            Reserva::where('solicitud_id', $actual->id)->update(['estado' => 'confirmada']);
         });
 
         return redirect("/panel/solicitantes/{$solicitud->id}");
