@@ -1,4 +1,7 @@
 <script setup lang="ts">
+// Ruta en el proyecto: resources/js/components/panel/PanelLayout.vue
+// Cambio: se agrega AvisoPendientes después de Notificacion.
+import AvisoPendientes from '@/components/panel/AvisoPendientes.vue';
 import Notificacion from '@/components/Notificacion.vue';
 import PanelSidebar from '@/components/panel/PanelSidebar.vue';
 import PreferenciasVisuales from '@/components/PreferenciasVisuales.vue';
@@ -19,6 +22,7 @@ const modulos = computed(() => modulosPara(props.usuario.rol));
 
     <div class="flex min-h-screen bg-fondo text-texto">
         <Notificacion />
+        <AvisoPendientes />
 
         <div class="hidden md:flex">
             <PanelSidebar :usuario="usuario" :modulos="modulos" />
