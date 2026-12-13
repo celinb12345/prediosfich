@@ -80,12 +80,15 @@ Route::middleware('auth')->group(function () {
         // Deben ir antes de /{solicitud}, si no Laravel los toma como un número de solicitud
         Route::get('/disponibilidad', [SolicitudController::class, 'disponibilidad'])->name('disponibilidad');
         Route::get('/calendario', [CalendarioSolicitudController::class, 'index'])->name('calendario');
-
+        Route::get('/buscar-personas', [SolicitudController::class, 'buscarPersonas'])->name('buscar-personas');
+        Route::get('/vista-previa', [SolicitudController::class, 'vistaPrevia'])->name('vista-previa');
         Route::get('/{solicitud}', [SolicitudController::class, 'show'])->name('show');
         Route::post('/{solicitud}/respaldos', [SolicitudController::class, 'storeRespaldo'])->name('respaldos.store');
-        Route::post('/{solicitud}/proveido', [SolicitudController::class, 'guardarProveido'])->name('proveido.store');
         Route::post('/{solicitud}/aprobar', [SolicitudController::class, 'aprobar'])->name('aprobar');
         Route::post('/{solicitud}/rechazar', [SolicitudController::class, 'rechazar'])->name('rechazar');
+        Route::post('/{solicitud}/pagar', [SolicitudController::class, 'pagar'])->name('pagar');
+        Route::get('/{solicitud}/comprobante', [SolicitudController::class, 'verComprobante'])->name('comprobante');
+        Route::post('/{solicitud}/whatsapp', [SolicitudController::class, 'marcarWhatsapp'])->name('whatsapp');
     });
 
     Route::prefix('panel/financiera')->name('panel.financiera.')->group(function () {
