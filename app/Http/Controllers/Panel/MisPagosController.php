@@ -8,6 +8,7 @@ namespace App\Http\Controllers\Panel;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\ReservasFaltantes;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -21,16 +22,21 @@ class MisPagosController extends Controller
         $usuario = $request->user();
         $personaId = $usuario->persona_id;
 
+        // Estudiante, Cliente y Director: misma pantalla. Crea reservas que falten.
+        if ($personaId) {
+            ReservasFaltantes::crear((int) $personaId);
+        }
+
         $reservas = DB::table('reservas as r')
             ->join('solicitudes as s', 's.id', '=', 'r.solicitud_id')
             ->leftJoin('comprobantes_pago as cp', 'cp.solicitud_id', '=', 's.id')
             ->where('s.persona_id', $personaId)
-            ->where('r.tipo_prestamo', 'cobrado')
             ->orderByDesc('r.created_at')
             ->get([
                 'r.id',
                 'r.estado',
                 'r.monto_total',
+                'r.tipo_prestamo',
                 's.id as solicitud_id',
                 's.referencia',
                 's.estado as estado_solicitud',
@@ -52,9 +58,12 @@ class MisPagosController extends Controller
             'referencia' => $r->referencia,
             'predios' => $nombresPredios->get($r->solicitud_id, ''),
             'monto_total' => number_format((float) $r->monto_total, 2, '.', ','),
-            'situacion' => $this->situacion($r->estado_solicitud, $r->comprobante_id !== null),
+            'situacion' => $r->tipo_prestamo === 'gratuito' && $r->estado_solicitud === 'pendiente'
+                ? 'Gratuito, espera la aprobación del Decano'
+                : $this->situacion($r->estado_solicitud, $r->comprobante_id !== null),
             'comprobante_at' => $r->comprobante_at ? Carbon::parse($r->comprobante_at)->format('d/m/Y H:i') : null,
-            'puede_pagar' => $r->comprobante_id === null
+            'puede_pagar' => $r->tipo_prestamo === 'cobrado'
+                && $r->comprobante_id === null
                 && $r->estado === 'pendiente'
                 && $r->estado_solicitud === 'pendiente',
         ])->values();

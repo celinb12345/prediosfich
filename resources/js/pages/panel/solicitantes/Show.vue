@@ -27,6 +27,7 @@ const props = defineProps<{
     puedeRechazar: boolean;
     comprobante: { monto: string; url: string } | null;
     tieneComprobante: boolean;
+    gratuito: boolean;
     whatsapp: { numero: string | null; enviado_at: string | null } | null;
 }>();
 
@@ -213,7 +214,7 @@ const etiquetasTipo: Record<string, string> = {
         </section>
 
         <!-- Secretaría General: solo aviso, el pago se hace en el módulo Pagos -->
-        <section v-if="vista === 'secretaria' && solicitud.estado === 'pendiente' && !tieneComprobante" class="mb-10">
+        <section v-if="vista === 'secretaria' && solicitud.estado === 'pendiente' && !tieneComprobante && !gratuito" class="mb-10">
             <p class="max-w-3xl rounded-xl bg-fondo p-4 text-sm">
                 El pago al contado y el comprobante se registran en el módulo <span class="font-semibold">Pagos</span>.
             </p>
@@ -222,7 +223,8 @@ const etiquetasTipo: Record<string, string> = {
         <!-- Solicitante: solo espera -->
         <section v-if="vista === 'solicitante' && solicitud.estado === 'pendiente'" class="mb-10">
             <p class="max-w-3xl rounded-xl bg-fondo p-4 text-sm">
-                <template v-if="tieneComprobante">Tu comprobante ya fue recibido. Espera la aprobación del Decano.</template>
+                <template v-if="gratuito">Tu préstamo es gratuito. Espera la aprobación del Decano.</template>
+                <template v-else-if="tieneComprobante">Tu comprobante ya fue recibido. Espera la aprobación del Decano.</template>
                 <template v-else>Sube tu comprobante de pago en el módulo <span class="font-semibold">Pagos</span>. Luego espera la aprobación del Decano.</template>
             </p>
         </section>
@@ -273,7 +275,7 @@ const etiquetasTipo: Record<string, string> = {
                         Aprobar solicitud
                     </button>
                 </div>
-                <p v-if="!tieneComprobante" class="text-sm text-red-600">
+                <p v-if="!tieneComprobante && !gratuito" class="text-sm text-red-600">
                     No se puede aprobar: la solicitud todavía no tiene comprobante de pago adjunto.
                 </p>
             </div>
