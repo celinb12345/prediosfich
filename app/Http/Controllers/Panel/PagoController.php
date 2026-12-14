@@ -168,7 +168,7 @@ class PagoController extends Controller
             ]);
         }
 
-        return redirect("/panel/pagos/{$reserva->id}");
+        return back();
     }
 
     private function situacion(string $estadoReserva, bool $tieneComprobante): string

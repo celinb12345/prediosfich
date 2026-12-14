@@ -1,5 +1,9 @@
 <?php
 
+// Ruta en el proyecto: app/Http/Controllers/Panel/MisPagosController.php
+// Reemplaza el archivo completo. Sin cuotas ni QR: el cliente o estudiante paga al contado
+// subiendo su comprobante. Queda pendiente hasta que el Decano apruebe.
+
 namespace App\Http\Controllers\Panel;
 
 use App\Http\Controllers\Controller;
@@ -19,18 +23,19 @@ class MisPagosController extends Controller
 
         $reservas = DB::table('reservas as r')
             ->join('solicitudes as s', 's.id', '=', 'r.solicitud_id')
-            ->leftJoin('pagos as pg', 'pg.reserva_id', '=', 'r.id')
+            ->leftJoin('comprobantes_pago as cp', 'cp.solicitud_id', '=', 's.id')
             ->where('s.persona_id', $personaId)
+            ->where('r.tipo_prestamo', 'cobrado')
             ->orderByDesc('r.created_at')
             ->get([
                 'r.id',
                 'r.estado',
-                'r.tipo_prestamo',
                 'r.monto_total',
                 's.id as solicitud_id',
                 's.referencia',
-                'pg.id as pago_id',
-                'pg.forma_pago',
+                's.estado as estado_solicitud',
+                'cp.id as comprobante_id',
+                'cp.created_at as comprobante_at',
             ]);
 
         $nombresPredios = DB::table('solicitud_predios as sp')
@@ -42,50 +47,17 @@ class MisPagosController extends Controller
             ->groupBy('solicitud_id')
             ->map(fn ($grupo) => $grupo->pluck('nombre')->implode(', '));
 
-        $cuotas = DB::table('cuotas')
-            ->whereIn('pago_id', $reservas->pluck('pago_id')->filter()->unique()->values()->all())
-            ->orderBy('nro_cuota')
-            ->get([
-                'id',
-                'pago_id',
-                'nro_cuota',
-                'monto',
-                'fecha_vencimiento',
-                'fecha_pago',
-                'estado',
-                'nro_comprobante',
-            ])
-            ->groupBy('pago_id');
-
-        $reservas = $reservas->map(function ($r) use ($nombresPredios, $cuotas) {
-            $listaCuotas = $cuotas->get($r->pago_id) ?? collect();
-            $activa = in_array($r->estado, ['pendiente', 'confirmada'], true);
-            $cuota1Pagada = $listaCuotas->firstWhere('nro_cuota', 1)?->estado === 'pagada';
-
-            return [
-                'id' => $r->id,
-                'referencia' => $r->referencia,
-                'predios' => $nombresPredios->get($r->solicitud_id, ''),
-                'estado' => $r->estado,
-                'tipo_prestamo' => $r->tipo_prestamo,
-                'monto_total' => round((float) $r->monto_total, 2),
-                'forma_pago' => $r->forma_pago,
-                'puede_plan_qr' => $r->tipo_prestamo === 'cobrado' && $activa && $r->pago_id === null,
-                'cuotas' => $listaCuotas->map(fn ($c) => [
-                    'id' => $c->id,
-                    'nro_cuota' => (int) $c->nro_cuota,
-                    'monto' => round((float) $c->monto, 2),
-                    'vencimiento' => Carbon::parse($c->fecha_vencimiento)->format('d/m/Y'),
-                    'pagada_el' => $c->fecha_pago ? Carbon::parse($c->fecha_pago)->format('d/m/Y') : null,
-                    'estado' => $c->estado,
-                    'nro_comprobante' => $c->nro_comprobante,
-                    'puede_qr' => $activa
-                        && in_array($c->estado, ['pendiente', 'vencida'], true)
-                        && ((int) $c->nro_cuota !== 2 || $cuota1Pagada),
-                    'url_generar_qr' => route('panel.cuotas.qr.generar', $c->id),
-                ])->values(),
-            ];
-        })->values();
+        $reservas = $reservas->map(fn ($r) => [
+            'id' => $r->id,
+            'referencia' => $r->referencia,
+            'predios' => $nombresPredios->get($r->solicitud_id, ''),
+            'monto_total' => number_format((float) $r->monto_total, 2, '.', ','),
+            'situacion' => $this->situacion($r->estado_solicitud, $r->comprobante_id !== null),
+            'comprobante_at' => $r->comprobante_at ? Carbon::parse($r->comprobante_at)->format('d/m/Y H:i') : null,
+            'puede_pagar' => $r->comprobante_id === null
+                && $r->estado === 'pendiente'
+                && $r->estado_solicitud === 'pendiente',
+        ])->values();
 
         $beneficios = DB::table('beneficios')
             ->where('persona_id', $personaId)
@@ -114,6 +86,16 @@ class MisPagosController extends Controller
             'beneficios' => $beneficios,
             'sanciones' => $sanciones,
         ]);
+    }
+
+    private function situacion(string $estadoSolicitud, bool $tieneComprobante): string
+    {
+        return match (true) {
+            $estadoSolicitud === 'aprobada' => 'Aprobado por el Decano',
+            $estadoSolicitud === 'rechazada' => 'Rechazada',
+            $tieneComprobante => 'Pendiente de aprobación del Decano',
+            default => 'Pendiente de pago',
+        };
     }
 
     private function datosUsuario(User $usuario): array
