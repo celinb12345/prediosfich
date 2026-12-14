@@ -46,7 +46,7 @@ class PagoController extends Controller
             ->join('personas as p', 'p.id', '=', 's.persona_id')
             ->leftJoin('comprobantes_pago as cp', 'cp.solicitud_id', '=', 's.id')
             ->leftJoin('users as u', 'u.persona_id', '=', 'p.id')
-            ->leftJoin('roles as ro', 'ro.id', '=', 'u.rol_id')
+            ->leftJoin('roles as ro', 'ro.id', '=', 'u.role_id')
             ->when(! $verTodo, fn ($q) => $q->where('s.persona_id', $user->persona_id))
             ->when($filtros['buscar'] !== '', function ($q) use ($filtros) {
                 $texto = '%'.mb_strtolower($filtros['buscar']).'%';
