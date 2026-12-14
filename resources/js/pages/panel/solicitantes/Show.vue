@@ -95,7 +95,12 @@ function abrirChat() {
 
 // Descarga el comprobante a la computadora o celular
 function descargarComprobante() {
-    registrarEnvio();
+    const enlace = document.createElement('a');
+    enlace.href = props.comprobante!.url;
+    enlace.download = `comprobante-${props.solicitud.referencia}`;
+    document.body.appendChild(enlace);
+    enlace.click();
+    enlace.remove();
 }
 
 // Compartir (celular): abre el menú del sistema con la foto adjunta
@@ -252,24 +257,26 @@ const etiquetasTipo: Record<string, string> = {
         <section v-if="vista === 'decano' && solicitud.estado === 'pendiente'" class="mb-10">
             <h2 class="mb-4 text-lg font-semibold text-[var(--primario)]">Decisión del Decano</h2>
 
-            <div v-if="puedeDecidir" class="grid max-w-3xl gap-4 rounded-xl p-4 ring-1 ring-borde">
+            <div class="grid max-w-3xl gap-4 rounded-xl p-4 ring-1 ring-borde">
                 <label class="block text-sm font-medium">
                     Comentario (opcional)
-                    <textarea v-model="formAprobar.comentario" rows="3" :class="campo" />
+                    <textarea v-model="formAprobar.comentario" rows="3" :class="campo" :disabled="!puedeDecidir" />
                     <span v-if="formAprobar.errors.comentario" class="text-sm text-red-600">{{ formAprobar.errors.comentario }}</span>
                 </label>
                 <div>
                     <button
                         type="button"
-                        :disabled="formAprobar.processing"
-                        class="rounded-lg bg-[var(--primario)] px-5 py-2.5 text-sm font-semibold text-white disabled:bg-gray-400"
+                        :disabled="!puedeDecidir || formAprobar.processing"
+                        class="rounded-lg bg-[var(--primario)] px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-gray-400"
                         @click="aprobar"
                     >
                         Aprobar solicitud
                     </button>
                 </div>
+                <p v-if="!tieneComprobante" class="text-sm text-red-600">
+                    No se puede aprobar: la solicitud todavía no tiene comprobante de pago adjunto.
+                </p>
             </div>
-            <p v-else class="text-sm text-texto-suave">Se podrá aprobar cuando el solicitante suba el comprobante de pago.</p>
         </section>
 
         <p v-if="solicitud.estado === 'rechazada'" class="mb-10 text-sm text-texto-suave">
@@ -286,14 +293,13 @@ const etiquetasTipo: Record<string, string> = {
                 <p v-if="whatsapp.enviado_at" class="text-sm text-texto-suave">Último envío: {{ whatsapp.enviado_at }}</p>
 
                 <div class="flex flex-wrap gap-3">
-                    <a
-                        :href="comprobante.url"
-                        target="_blank"
+                    <button
+                        type="button"
                         class="rounded-lg px-5 py-2.5 text-sm font-semibold text-[var(--primario)] ring-1 ring-[var(--primario)] hover:bg-fondo"
                         @click="descargarComprobante"
                     >
                         Descargar comprobante
-                    </a>
+                    </button>
                     <button
                         type="button"
                         :disabled="!numeroWhatsapp"

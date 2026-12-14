@@ -369,14 +369,15 @@ class SolicitudController extends Controller
     /**
      * Se llama cuando Secretaría o el solicitante registran que enviaron el comprobante por WhatsApp.
      */
-    public function marcarWhatsapp(Request $request, Solicitud $solicitud): JsonResponse
+    public function marcarWhatsapp(Request $request, Solicitud $solicitud): RedirectResponse
     {
         $this->autorizarVer($request->user(), $solicitud);
         abort_unless(ComprobantePago::where('solicitud_id', $solicitud->id)->exists(), 422, 'La solicitud no tiene comprobante.');
 
         $solicitud->update(['whatsapp_enviado_at' => now()]);
 
-        return response()->json(['enviado_at' => now()->format('d/m/Y H:i')]);
+        // Inertia necesita una redirección, no JSON.
+        return back();
     }
 
     /**
