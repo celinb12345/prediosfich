@@ -158,6 +158,10 @@ Route::get('/', [NotificacionController::class, 'index'])->name('index');
 Route::get('/resumen', [NotificacionController::class, 'resumen'])->name('resumen');
         
 Route::post('/leer-todas', [NotificacionController::class, 'leerTodas'])->name('leer-todas');
+ 
+Route::delete('/leidas', [NotificacionController::class, 'limpiarLeidas'])->name('limpiar-leidas');
+        
+Route::delete('/{notificacion}', [NotificacionController::class, 'destroy'])->name('destroy');
         
 Route::post('/{notificacion}/abrir', [NotificacionController::class, 'abrir'])->name('abrir');
     

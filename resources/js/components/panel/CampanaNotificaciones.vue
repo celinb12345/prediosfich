@@ -69,6 +69,14 @@ function leerTodas() {
     router.post('/panel/notificaciones/leer-todas', {}, { preserveScroll: true, onSuccess: () => cargar() });
 }
 
+function borrar(item: Item) {
+    router.delete(`/panel/notificaciones/${item.id}`, { preserveScroll: true, onSuccess: () => cargar() });
+}
+
+function limpiarLeidas() {
+    router.delete('/panel/notificaciones/leidas', { preserveScroll: true, onSuccess: () => cargar() });
+}
+
 function alHacerClicFuera(e: MouseEvent) {
     if (abierta.value && raiz.value && !raiz.value.contains(e.target as Node)) abierta.value = false;
 }
@@ -113,13 +121,18 @@ onBeforeUnmount(() => {
         >
             <div class="flex items-center justify-between border-b border-borde px-4 py-3">
                 <p class="font-semibold text-[var(--primario)]">Notificaciones</p>
-                <button v-if="noLeidas > 0" type="button" class="text-xs font-semibold text-[var(--primario)] hover:underline" @click="leerTodas">
-                    Marcar todas como leídas
-                </button>
+                <div class="flex gap-3">
+                    <button v-if="noLeidas > 0" type="button" class="text-xs font-semibold text-[var(--primario)] hover:underline" @click="leerTodas">
+                        Marcar leídas
+                    </button>
+                    <button v-if="ultimas.some((n) => n.leida)" type="button" class="text-xs font-semibold text-red-600 hover:underline" @click="limpiarLeidas">
+                        Limpiar leídas
+                    </button>
+                </div>
             </div>
 
             <ul class="max-h-96 divide-y divide-borde overflow-y-auto">
-                <li v-for="n in ultimas" :key="n.id">
+                <li v-for="n in ultimas" :key="n.id" class="group relative">
                     <button
                         type="button"
                         class="flex w-full gap-3 px-4 py-3 text-left hover:bg-fondo"
@@ -133,6 +146,15 @@ onBeforeUnmount(() => {
                             <span class="mt-0.5 block text-xs" :class="n.leida ? 'text-texto-suave' : 'font-semibold text-[var(--primario)]'">{{ n.hace }}</span>
                         </span>
                         <span v-if="!n.leida" class="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--primario)]" />
+                    </button>
+                    <button
+                        type="button"
+                        class="absolute right-2 top-2 rounded p-1 text-xs text-texto-suave opacity-60 hover:bg-red-50 hover:text-red-600 hover:opacity-100"
+                        aria-label="Borrar notificación"
+                        title="Borrar"
+                        @click.stop="borrar(n)"
+                    >
+                        ✕
                     </button>
                 </li>
                 <li v-if="!cargando && ultimas.length === 0" class="px-4 py-8 text-center text-sm text-texto-suave">No tienes notificaciones.</li>
