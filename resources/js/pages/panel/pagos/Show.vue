@@ -54,7 +54,7 @@ function subir() {
                 @submit.prevent="subir"
             >
                 <p class="text-sm text-texto-suave">
-                    Sube la foto o el PDF del comprobante. Solo se puede subir uno. Después queda pendiente hasta que el Decano apruebe.
+                    Pago al contado de Bs. {{ reserva.monto_total }}. Sube la foto o el PDF del comprobante (solo uno). El pago queda pendiente hasta que el Decano apruebe la solicitud.
                 </p>
 
                 <label class="block text-sm font-medium">
@@ -69,7 +69,7 @@ function subir() {
                         :disabled="form.processing || !form.comprobante"
                         class="rounded-lg bg-[var(--primario)] px-5 py-2.5 text-sm font-semibold text-white disabled:bg-gray-400"
                     >
-                        {{ form.processing ? 'Subiendo…' : 'Registrar pago' }}
+                        {{ form.processing ? 'Subiendo…' : 'Pagar al contado' }}
                     </button>
                 </div>
             </form>

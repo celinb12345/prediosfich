@@ -22,12 +22,12 @@ const props = defineProps<{
     predios: { nombre: string; fecha: string; hora_inicio: string; hora_fin: string; activo: boolean }[];
     respaldos: { id: number; tipo: string; url: string }[];
     puedeSubirRespaldo: boolean;
-    enlacePagos: string;
+    vista: 'decano' | 'secretaria' | 'solicitante';
     puedeDecidir: boolean;
     puedeRechazar: boolean;
-    comprobante: { monto: string; tipo_prestamo: string; url: string } | null;
+    comprobante: { monto: string; url: string } | null;
+    tieneComprobante: boolean;
     whatsapp: { numero: string | null; enviado_at: string | null } | null;
-    reserva: { estado: string; tipo_prestamo: string; monto_total: string } | null;
 }>();
 
 const campo =
@@ -37,11 +37,6 @@ const etiquetasEstado: Record<string, string> = {
     pendiente: 'Pendiente',
     aprobada: 'Aprobada',
     rechazada: 'Rechazada',
-};
-
-const etiquetasTipoPrestamo: Record<string, string> = {
-    gratuito: 'Gratuito',
-    cobrado: 'Cobrado',
 };
 
 // Decano: aprueba directamente, comentario opcional
@@ -212,9 +207,24 @@ const etiquetasTipo: Record<string, string> = {
             </div>
         </section>
 
-        <!-- Pago: se registra en el módulo Pagos -->
-        <section class="mb-10">
-            <h2 class="mb-4 text-lg font-semibold text-[var(--primario)]">Pago</h2>
+        <!-- Secretaría General: solo aviso, el pago se hace en el módulo Pagos -->
+        <section v-if="vista === 'secretaria' && solicitud.estado === 'pendiente' && !tieneComprobante" class="mb-10">
+            <p class="max-w-3xl rounded-xl bg-fondo p-4 text-sm">
+                El pago al contado y el comprobante se registran en el módulo <span class="font-semibold">Pagos</span>.
+            </p>
+        </section>
+
+        <!-- Solicitante: solo espera -->
+        <section v-if="vista === 'solicitante' && solicitud.estado === 'pendiente'" class="mb-10">
+            <p class="max-w-3xl rounded-xl bg-fondo p-4 text-sm">
+                <template v-if="tieneComprobante">Tu comprobante ya fue recibido. Espera la aprobación del Decano.</template>
+                <template v-else>Sube tu comprobante de pago en el módulo <span class="font-semibold">Pagos</span>. Luego espera la aprobación del Decano.</template>
+            </p>
+        </section>
+
+        <!-- Decano y Secretaría: ver comprobante -->
+        <section v-if="vista !== 'solicitante'" class="mb-10">
+            <h2 class="mb-4 text-lg font-semibold text-[var(--primario)]">Comprobante de pago</h2>
 
             <div v-if="comprobante" class="flex flex-wrap items-center gap-5">
                 <button
@@ -225,34 +235,21 @@ const etiquetasTipo: Record<string, string> = {
                     <span class="block text-sm font-semibold text-[var(--primario)]">Ver comprobante</span>
                     <span class="block text-xs text-texto-suave">Haz clic para abrir la foto</span>
                 </button>
-
-                <div class="text-sm">
-                    <p><span class="font-semibold">Monto:</span> Bs. {{ comprobante.monto }}</p>
-                    <p class="text-texto-suave">{{ etiquetasTipoPrestamo[comprobante.tipo_prestamo] ?? comprobante.tipo_prestamo }}</p>
-                </div>
+                <p class="text-sm"><span class="font-semibold">Monto:</span> Bs. {{ comprobante.monto }}</p>
             </div>
-
-            <p v-else class="mb-3 text-sm text-texto-suave">Todavía no hay comprobante de pago para esta solicitud.</p>
-
-            <Link
-                v-if="solicitud.estado === 'pendiente' && !comprobante"
-                :href="enlacePagos"
-                class="mt-3 inline-block rounded-lg bg-[var(--primario)] px-5 py-2.5 text-sm font-semibold text-white"
-            >
-                Ir a Pagos para registrar el pago
-            </Link>
+            <p v-else class="text-sm text-texto-suave">Todavía no hay comprobante de pago.</p>
 
             <ComprobanteModal
                 v-if="mostrarComprobante && comprobante"
                 :url="comprobante.url"
                 :monto="comprobante.monto"
-                :tipo-prestamo="comprobante.tipo_prestamo"
+                tipo-prestamo="cobrado"
                 @cerrar="mostrarComprobante = false"
             />
         </section>
 
         <!-- Decano: aprueba solo con comprobante -->
-        <section class="mb-10">
+        <section v-if="vista === 'decano' && solicitud.estado === 'pendiente'" class="mb-10">
             <h2 class="mb-4 text-lg font-semibold text-[var(--primario)]">Decisión del Decano</h2>
 
             <div v-if="puedeDecidir" class="grid max-w-3xl gap-4 rounded-xl p-4 ring-1 ring-borde">
@@ -261,8 +258,7 @@ const etiquetasTipo: Record<string, string> = {
                     <textarea v-model="formAprobar.comentario" rows="3" :class="campo" />
                     <span v-if="formAprobar.errors.comentario" class="text-sm text-red-600">{{ formAprobar.errors.comentario }}</span>
                 </label>
-
-                <div class="flex flex-wrap gap-3">
+                <div>
                     <button
                         type="button"
                         :disabled="formAprobar.processing"
@@ -273,23 +269,15 @@ const etiquetasTipo: Record<string, string> = {
                     </button>
                 </div>
             </div>
-
-            <div v-if="reserva" class="mt-4 grid max-w-3xl gap-2 rounded-xl bg-fondo p-5 text-sm sm:grid-cols-3">
-                <p><span class="font-semibold">Reserva:</span> {{ reserva.estado }}</p>
-                <p><span class="font-semibold">Tipo:</span> {{ etiquetasTipoPrestamo[reserva.tipo_prestamo] ?? reserva.tipo_prestamo }}</p>
-                <p><span class="font-semibold">Monto:</span> Bs. {{ reserva.monto_total }}</p>
-            </div>
-
-            <p v-if="!puedeDecidir && solicitud.estado === 'pendiente'" class="text-sm text-texto-suave">
-                Esperando el comprobante de pago para la decisión del Decano.
-            </p>
-            <p v-if="solicitud.estado === 'rechazada'" class="text-sm text-texto-suave">
-                Esta solicitud fue rechazada y sus fechas quedaron libres.
-            </p>
+            <p v-else class="text-sm text-texto-suave">Se podrá aprobar cuando el solicitante suba el comprobante de pago.</p>
         </section>
 
+        <p v-if="solicitud.estado === 'rechazada'" class="mb-10 text-sm text-texto-suave">
+            Esta solicitud fue rechazada y sus fechas quedaron libres.
+        </p>
+
         <!-- Aprobada con comprobante: enviar por WhatsApp -->
-        <section v-if="whatsapp && comprobante" class="mb-10">
+        <section v-if="vista === 'secretaria' && whatsapp && comprobante" class="mb-10">
             <h2 class="mb-4 text-lg font-semibold text-[var(--primario)]">Enviar comprobante por WhatsApp</h2>
             <div class="grid max-w-3xl gap-3 rounded-xl p-4 ring-1 ring-borde">
                 <p class="text-sm">
