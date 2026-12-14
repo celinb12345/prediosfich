@@ -13,6 +13,7 @@ use App\Models\Cuota;
 use App\Models\Pago;
 use App\Models\Reserva;
 use App\Models\User;
+use App\Support\Notificar;
 use App\Support\ReservasFaltantes;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -200,6 +201,16 @@ class PagoController extends Controller
                 'comprobante' => 'Esta solicitud ya tiene un comprobante. No se puede reemplazar.',
             ]);
         }
+
+        $ref = DB::table('solicitudes')->where('id', $solicitud->id)->value('referencia');
+        Notificar::aRoles(
+            ['Secretaría General', 'Decano'],
+            'pago',
+            "Comprobante recibido: {$ref}",
+            'Se pagó al contado y se subió el comprobante. La solicitud está lista para la aprobación del Decano.',
+            "/panel/solicitantes/{$solicitud->id}",
+            "pago-{$solicitud->id}",
+        );
 
         return back();
     }

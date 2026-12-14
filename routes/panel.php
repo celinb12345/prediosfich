@@ -25,6 +25,7 @@ use App\Http\Controllers\Panel\PlanCuotasController;
 use App\Http\Controllers\Panel\PagoQrController;
 use App\Http\Controllers\Panel\PagoFacilCallbackController;
 use App\Http\Controllers\Panel\TipoPredioController;
+use App\Http\Controllers\Panel\NotificacionController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
@@ -109,6 +110,7 @@ Route::middleware('auth')->group(function () {
        Route::post('/{reserva}/comprobante', [PagoController::class, 'subirComprobante'])->name('comprobante');
     });
 
+
     // Cobro por QR (fuera de los grupos anteriores para que las rutas tengan la dirección correcta)
     Route::post('/panel/pagos/{reserva}/plan-qr', [PagoQrController::class, 'crearPlan'])->name('panel.pagos.plan-qr');
     Route::post('/panel/mis-pagos/{reserva}/plan-qr', [PagoQrController::class, 'crearPlan'])->name('panel.mis-pagos.plan-qr');
@@ -148,6 +150,18 @@ Route::middleware('auth')->group(function () {
         Route::get('/predios', [ConsultaPredioController::class, 'index'])->name('predios.index');
         Route::get('/predios/{predio}', [ConsultaPredioController::class, 'show'])->name('predios.show');
     });
+      
+Route::prefix('panel/notificaciones')->name('panel.notificaciones.')->group(function () {
+        
+Route::get('/', [NotificacionController::class, 'index'])->name('index');
+        
+Route::get('/resumen', [NotificacionController::class, 'resumen'])->name('resumen');
+        
+Route::post('/leer-todas', [NotificacionController::class, 'leerTodas'])->name('leer-todas');
+        
+Route::post('/{notificacion}/abrir', [NotificacionController::class, 'abrir'])->name('abrir');
+    
+});
 
     Route::get('/panel/mis-pagos', [MisPagosController::class, 'index'])->name('panel.mis-pagos.index');
 });

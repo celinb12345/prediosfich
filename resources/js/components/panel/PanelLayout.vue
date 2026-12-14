@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Ruta en el proyecto: resources/js/components/panel/PanelLayout.vue
-// Cambio: se agrega AvisoPendientes después de Notificacion.
+// Cambios: AvisoPendientes después de Notificacion; campana de notificaciones junto a Apariencia.
 import AvisoPendientes from '@/components/panel/AvisoPendientes.vue';
+import CampanaNotificaciones from '@/components/panel/CampanaNotificaciones.vue';
 import Notificacion from '@/components/Notificacion.vue';
 import PanelSidebar from '@/components/panel/PanelSidebar.vue';
 import PreferenciasVisuales from '@/components/PreferenciasVisuales.vue';
@@ -32,7 +33,10 @@ const modulos = computed(() => modulosPara(props.usuario.rol));
             <div class="rounded-2xl bg-superficie p-6 shadow-sm ring-1 ring-borde">
                 <header class="mb-6 flex flex-wrap items-start justify-between gap-4 border-b-4 border-[var(--secundario)] pb-3">
                     <h1 class="text-2xl font-bold text-[var(--primario)]">{{ titulo }}</h1>
-                    <PreferenciasVisuales />
+                    <div class="flex items-center gap-3">
+                        <CampanaNotificaciones />
+                        <PreferenciasVisuales />
+                    </div>
                 </header>
 
                 <slot />
