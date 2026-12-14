@@ -13,6 +13,7 @@ use App\Models\Cuota;
 use App\Models\Pago;
 use App\Models\Reserva;
 use App\Models\User;
+use App\Support\ReservasFaltantes;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,33 +33,64 @@ class PagoController extends Controller
         $user = $request->user();
         $verTodo = $this->verTodo($user);
 
+        ReservasFaltantes::crear($verTodo ? null : (int) $user->persona_id);
+
+        $filtros = [
+            'buscar' => trim((string) $request->query('buscar', '')),
+            'situacion' => (string) $request->query('situacion', ''),
+            'rol' => (string) $request->query('rol', ''),
+        ];
+
         $filas = DB::table('reservas as r')
             ->join('solicitudes as s', 's.id', '=', 'r.solicitud_id')
             ->join('personas as p', 'p.id', '=', 's.persona_id')
             ->leftJoin('comprobantes_pago as cp', 'cp.solicitud_id', '=', 's.id')
-            ->where('r.tipo_prestamo', 'cobrado')
+            ->leftJoin('users as u', 'u.persona_id', '=', 'p.id')
+            ->leftJoin('roles as ro', 'ro.id', '=', 'u.rol_id')
             ->when(! $verTodo, fn ($q) => $q->where('s.persona_id', $user->persona_id))
+            ->when($filtros['buscar'] !== '', function ($q) use ($filtros) {
+                $texto = '%'.mb_strtolower($filtros['buscar']).'%';
+                $q->where(fn ($w) => $w
+                    ->whereRaw('LOWER(s.referencia) LIKE ?', [$texto])
+                    ->orWhereRaw("LOWER(p.nombre || ' ' || p.apellido) LIKE ?", [$texto]));
+            })
+            ->when($filtros['rol'] !== '', fn ($q) => $q->where('ro.descripcion', $filtros['rol']))
+            ->when($filtros['situacion'] === 'sin_comprobante', fn ($q) => $q
+                ->where('r.tipo_prestamo', 'cobrado')->where('s.estado', 'pendiente')->whereNull('cp.id'))
+            ->when($filtros['situacion'] === 'por_aprobar', fn ($q) => $q
+                ->where('s.estado', 'pendiente')->where(fn ($w) => $w->whereNotNull('cp.id')->orWhere('r.tipo_prestamo', 'gratuito')))
+            ->when($filtros['situacion'] === 'aprobado', fn ($q) => $q->where('s.estado', 'aprobada'))
+            ->when($filtros['situacion'] === 'rechazado', fn ($q) => $q->where('s.estado', 'rechazada'))
             ->orderByDesc('r.created_at')
-            ->get([
+            ->select([
                 'r.id',
-                'r.estado',
+                'r.created_at',
                 'r.monto_total',
+                'r.tipo_prestamo',
                 's.referencia',
+                's.estado as estado_solicitud',
                 'p.nombre',
                 'p.apellido',
+                'ro.descripcion as rol',
                 'cp.id as comprobante_id',
             ])
-            ->map(fn ($f) => [
+            ->distinct()
+            ->paginate(15)
+            ->withQueryString()
+            ->through(fn ($f) => [
                 'id' => $f->id,
                 'referencia' => $f->referencia,
                 'solicitante' => trim($f->nombre.' '.$f->apellido),
+                'rol' => $f->rol,
                 'monto_total' => number_format((float) $f->monto_total, 2, '.', ','),
-                'situacion' => $this->situacion($f->estado, $f->comprobante_id !== null),
+                'situacion' => $this->situacion($f->estado_solicitud, $f->tipo_prestamo, $f->comprobante_id !== null),
             ]);
 
         return Inertia::render('panel/pagos/Index', [
             'usuario' => $this->datosUsuario($user),
             'filas' => $filas,
+            'filtros' => $filtros,
+            'roles' => ['Estudiante', 'Cliente', 'Director', 'Secretaría General'],
         ]);
     }
 
@@ -69,14 +101,15 @@ class PagoController extends Controller
         $solicitud = DB::table('solicitudes as s')
             ->join('personas as p', 'p.id', '=', 's.persona_id')
             ->where('s.id', $reserva->solicitud_id)
-            ->first(['s.id', 's.referencia', 's.persona_id', 'p.nombre', 'p.apellido']);
+            ->first(['s.id', 's.referencia', 's.estado', 's.persona_id', 'p.nombre', 'p.apellido']);
 
         abort_unless($this->verTodo($user) || (int) $solicitud->persona_id === (int) $user->persona_id, 403);
-        abort_unless($reserva->tipo_prestamo === 'cobrado', 404);
 
         $comprobante = ComprobantePago::where('solicitud_id', $solicitud->id)->first();
         $puedeSubir = $comprobante === null
+            && $reserva->tipo_prestamo === 'cobrado'
             && $reserva->estado === 'pendiente'
+            && $solicitud->estado === 'pendiente'
             && ($this->esSecretaria($user) || (int) $solicitud->persona_id === (int) $user->persona_id);
 
         return Inertia::render('panel/pagos/Show', [
@@ -86,7 +119,7 @@ class PagoController extends Controller
                 'referencia' => $solicitud->referencia,
                 'solicitante' => trim($solicitud->nombre.' '.$solicitud->apellido),
                 'monto_total' => number_format((float) $reserva->monto_total, 2, '.', ','),
-                'situacion' => $this->situacion($reserva->estado, $comprobante !== null),
+                'situacion' => $this->situacion($solicitud->estado, $reserva->tipo_prestamo, $comprobante !== null),
             ],
             'comprobante' => $comprobante ? [
                 'url' => route('panel.solicitantes.comprobante', $solicitud->id),
@@ -171,17 +204,15 @@ class PagoController extends Controller
         return back();
     }
 
-    private function situacion(string $estadoReserva, bool $tieneComprobante): string
+    private function situacion(string $estadoSolicitud, string $tipoPrestamo, bool $tieneComprobante): string
     {
-        if ($estadoReserva === 'confirmada') {
-            return 'Aprobado por el Decano';
-        }
-
-        if ($estadoReserva === 'cancelada') {
-            return 'Cancelado';
-        }
-
-        return $tieneComprobante ? 'Pendiente de aprobación del Decano' : 'Sin comprobante';
+        return match (true) {
+            $estadoSolicitud === 'aprobada' => 'Aprobado por el Decano',
+            $estadoSolicitud === 'rechazada' => 'Rechazado',
+            $tipoPrestamo === 'gratuito' => 'Gratuito, por aprobar',
+            $tieneComprobante => 'Pendiente de aprobación del Decano',
+            default => 'Sin comprobante',
+        };
     }
 
     private function discoComprobantes(): \Illuminate\Contracts\Filesystem\Filesystem

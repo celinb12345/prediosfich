@@ -335,6 +335,8 @@ class SolicitudController extends Controller
             ]);
 
         $comprobante = ComprobantePago::where('solicitud_id', $solicitud->id)->first();
+        // Préstamo gratuito (monto 0): no necesita comprobante.
+        $gratuito = Reserva::where('solicitud_id', $solicitud->id)->value('tipo_prestamo') === 'gratuito';
         $pendiente = $solicitud->estado === 'pendiente';
 
         return Inertia::render('panel/solicitantes/Show', [
@@ -379,7 +381,7 @@ class SolicitudController extends Controller
             // Rol de quien mira: cada panel muestra solo lo suyo.
             'vista' => $this->esDecano($user) ? 'decano' : ($user->esSecretariaGeneral() ? 'secretaria' : 'solicitante'),
             // El Decano aprueba solo si la solicitud está pendiente y ya hay comprobante.
-            'puedeDecidir' => $this->esDecano($user) && $pendiente && $comprobante !== null,
+            'puedeDecidir' => $this->esDecano($user) && $pendiente && ($comprobante !== null || $gratuito),
             'puedeRechazar' => $pendiente && in_array($user->rol?->descripcion, self::ROLES_QUE_RECHAZAN, true),
             // Solo Decano y Secretaría General ven el comprobante en la solicitud.
             'comprobante' => $comprobante && ($this->esDecano($user) || $user->esSecretariaGeneral()) ? [
@@ -387,6 +389,7 @@ class SolicitudController extends Controller
                 'url' => route('panel.solicitantes.comprobante', $solicitud->id),
             ] : null,
             'tieneComprobante' => $comprobante !== null,
+            'gratuito' => $gratuito,
             // WhatsApp: solo Secretaría General y solo con la solicitud aprobada.
             'whatsapp' => $comprobante && $user->esSecretariaGeneral() && $solicitud->estado === 'aprobada' ? [
                 'numero' => $datos->celular,
@@ -455,8 +458,9 @@ class SolicitudController extends Controller
             $actual = Solicitud::whereKey($solicitud->id)->lockForUpdate()->firstOrFail();
 
             abort_unless($actual->estado === 'pendiente', 422, 'Solo se aprueban solicitudes pendientes.');
+            $gratuito = Reserva::where('solicitud_id', $actual->id)->value('tipo_prestamo') === 'gratuito';
             abort_unless(
-                ComprobantePago::where('solicitud_id', $actual->id)->exists(),
+                $gratuito || ComprobantePago::where('solicitud_id', $actual->id)->exists(),
                 422,
                 'Falta el comprobante de pago. El Decano solo puede aprobar con comprobante.',
             );
