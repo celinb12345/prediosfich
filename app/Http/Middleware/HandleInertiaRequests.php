@@ -58,6 +58,10 @@ class HandleInertiaRequests extends Middleware
             // Contador de solicitudes pendientes del usuario que inició sesión
             'avisos' => [
                 'solicitudes_pendientes' => fn () => $this->solicitudesPendientes($request),
+                // Campana: notificaciones sin leer
+                'notificaciones_no_leidas' => fn () => $request->user()
+                    ? DB::table('notificaciones')->where('user_id', $request->user()->id)->whereNull('leida_at')->count()
+                    : 0,
             ],
         ]);
     }

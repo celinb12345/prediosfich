@@ -17,6 +17,7 @@ use App\Models\Solicitud;
 use App\Models\SolicitudPredio;
 use App\Models\User;
 use App\Services\CalculadoraMonto;
+use App\Support\Notificar;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -166,6 +167,15 @@ class SolicitudController extends Controller
                 'predios' => 'Uno de los predios ya está reservado en ese día y horario. Revisa las filas.',
             ]);
         }
+
+        Notificar::aRoles(
+            ['Secretaría General'],
+            'solicitud',
+            "Solicitud nueva {$solicitud->referencia}",
+            'Se registró una solicitud de préstamo nueva. Queda pendiente de pago y aprobación.',
+            "/panel/solicitantes/{$solicitud->id}",
+            "solicitud-{$solicitud->id}",
+        );
 
         return redirect("/panel/solicitantes/{$solicitud->id}");
     }
@@ -476,6 +486,24 @@ class SolicitudController extends Controller
             Reserva::where('solicitud_id', $actual->id)->update(['estado' => 'confirmada']);
         });
 
+        $solicitud->refresh();
+        Notificar::aPersona(
+            (int) $solicitud->persona_id,
+            'aprobacion',
+            "Tu solicitud {$solicitud->referencia} fue aprobada",
+            'El Decano aprobó tu solicitud. Tu reserva está confirmada.',
+            "/panel/solicitantes/{$solicitud->id}",
+            "aprobacion-{$solicitud->id}",
+        );
+        Notificar::aRoles(
+            ['Secretaría General'],
+            'aprobacion',
+            "Solicitud {$solicitud->referencia} aprobada",
+            'El Decano aprobó la solicitud. Ya puedes enviar el comprobante por WhatsApp.',
+            "/panel/solicitantes/{$solicitud->id}",
+            "aprobacion-{$solicitud->id}",
+        );
+
         return redirect("/panel/solicitantes/{$solicitud->id}");
     }
 
@@ -492,6 +520,16 @@ class SolicitudController extends Controller
 
             SolicitudPredio::where('solicitud_id', $actual->id)->update(['activo' => false]);
         });
+
+        $solicitud->refresh();
+        Notificar::aPersona(
+            (int) $solicitud->persona_id,
+            'rechazo',
+            "Tu solicitud {$solicitud->referencia} fue rechazada",
+            'Tu solicitud fue rechazada y sus fechas quedaron libres.',
+            "/panel/solicitantes/{$solicitud->id}",
+            "rechazo-{$solicitud->id}",
+        );
 
         return redirect("/panel/solicitantes/{$solicitud->id}");
     }
