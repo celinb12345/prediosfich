@@ -274,7 +274,6 @@ class SolicitudController extends Controller
                 'p.celular',
             ]);
 
-        $reserva = Reserva::where('solicitud_id', $solicitud->id)->first();
         $comprobante = ComprobantePago::where('solicitud_id', $solicitud->id)->first();
         $pendiente = $solicitud->estado === 'pendiente';
 
@@ -317,27 +316,23 @@ class SolicitudController extends Controller
                     'url' => asset('storage/'.$r->archivo),
                 ]),
             'puedeSubirRespaldo' => $pendiente,
-            // El comprobante se sube en el módulo Pagos, no aquí.
-            'enlacePagos' => '/panel/pagos',
+            // Rol de quien mira: cada panel muestra solo lo suyo.
+            'vista' => $this->esDecano($user) ? 'decano' : ($user->esSecretariaGeneral() ? 'secretaria' : 'solicitante'),
             // El Decano aprueba solo si la solicitud está pendiente y ya hay comprobante.
             'puedeDecidir' => $this->esDecano($user) && $pendiente && $comprobante !== null,
             'puedeRechazar' => $pendiente && in_array($user->rol?->descripcion, self::ROLES_QUE_RECHAZAN, true),
-            'comprobante' => $comprobante ? [
+            // Solo Decano y Secretaría General ven el comprobante en la solicitud.
+            'comprobante' => $comprobante && ($this->esDecano($user) || $user->esSecretariaGeneral()) ? [
                 'monto' => number_format((float) $comprobante->monto, 2, '.', ','),
-                'tipo_prestamo' => $comprobante->tipo_prestamo,
                 'url' => route('panel.solicitantes.comprobante', $solicitud->id),
             ] : null,
-            // Envío por WhatsApp: sin enlace firmado. Se usa descarga + chat o Compartir.
-            'whatsapp' => $comprobante ? [
+            'tieneComprobante' => $comprobante !== null,
+            // WhatsApp: solo Secretaría General y solo con la solicitud aprobada.
+            'whatsapp' => $comprobante && $user->esSecretariaGeneral() && $solicitud->estado === 'aprobada' ? [
                 'numero' => $datos->celular,
                 'enviado_at' => $datos->whatsapp_enviado_at
                     ? Carbon::parse($datos->whatsapp_enviado_at)->format('d/m/Y H:i')
                     : null,
-            ] : null,
-            'reserva' => $reserva ? [
-                'estado' => $reserva->estado,
-                'tipo_prestamo' => $reserva->tipo_prestamo,
-                'monto_total' => number_format((float) $reserva->monto_total, 2, '.', ','),
             ] : null,
         ]);
     }

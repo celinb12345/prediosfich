@@ -9,6 +9,8 @@ namespace App\Http\Controllers\Panel;
 
 use App\Http\Controllers\Controller;
 use App\Models\ComprobantePago;
+use App\Models\Cuota;
+use App\Models\Pago;
 use App\Models\Reserva;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -23,7 +25,7 @@ use Inertia\Response;
 
 class PagoController extends Controller
 {
-    private const ROLES_QUE_VEN_TODO = ['Secretaría General', 'Decano'];
+    private const ROLES_QUE_VEN_TODO = ['Secretaría General'];
 
     public function index(Request $request): Response
     {
@@ -96,7 +98,7 @@ class PagoController extends Controller
     }
 
     /**
-     * Sube el comprobante del pago. Solo uno por solicitud; no se reemplaza.
+     * Pago al contado: registra el pago en la tabla pagos y sube el comprobante. Solo uno por solicitud.
      * POST /panel/pagos/{reserva}/comprobante
      */
     public function subirComprobante(Request $request, Reserva $reserva): RedirectResponse
@@ -129,13 +131,34 @@ class PagoController extends Controller
         $this->discoComprobantes()->putFileAs('', $request->file('comprobante'), $nombre);
 
         try {
-            ComprobantePago::create([
-                'solicitud_id' => $solicitud->id,
-                'archivo' => $nombre,
-                'tipo_prestamo' => 'cobrado',
-                'monto' => $reserva->monto_total,
-                'subido_por' => $user->id,
-            ]);
+            DB::transaction(function () use ($reserva, $solicitud, $nombre, $user) {
+                // Pago al contado en la tabla pagos. La reserva sigue pendiente hasta que el Decano apruebe.
+                if (! Pago::where('reserva_id', $reserva->id)->exists()) {
+                    $pago = Pago::create([
+                        'forma_pago' => 'contado',
+                        'monto_total' => $reserva->monto_total,
+                        'fecha' => now(),
+                        'reserva_id' => $reserva->id,
+                    ]);
+
+                    Cuota::create([
+                        'nro_cuota' => 1,
+                        'monto' => $reserva->monto_total,
+                        'fecha_vencimiento' => now()->toDateString(),
+                        'fecha_pago' => now(),
+                        'estado' => 'pagada',
+                        'pago_id' => $pago->id,
+                    ]);
+                }
+
+                ComprobantePago::create([
+                    'solicitud_id' => $solicitud->id,
+                    'archivo' => $nombre,
+                    'tipo_prestamo' => 'cobrado',
+                    'monto' => $reserva->monto_total,
+                    'subido_por' => $user->id,
+                ]);
+            });
         } catch (QueryException) {
             // Alguien subió el comprobante al mismo tiempo.
             $this->discoComprobantes()->delete($nombre);
