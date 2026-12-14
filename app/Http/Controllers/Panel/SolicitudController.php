@@ -111,6 +111,25 @@ class SolicitudController extends Controller
         $personaId = $user->esSecretariaGeneral() ? $datos['persona_id'] : $user->persona_id;
         abort_unless($personaId, 422, 'Tu usuario no tiene una persona asociada.');
 
+        // Revisa cada fila: fecha pasada, horario, mantenimiento y choque con otra reserva.
+        $errores = [];
+        foreach ($datos['predios'] as $i => $fila) {
+            $motivo = $this->motivoBloqueo(
+                (int) $fila['predio_id'],
+                $fila['fecha'],
+                substr($fila['hora_inicio'], 0, 5),
+                substr($fila['hora_fin'], 0, 5),
+            );
+
+            if ($motivo !== null) {
+                $errores["predios.{$i}.fecha"] = 'Fila '.($i + 1).': '.$motivo;
+            }
+        }
+
+        if ($errores !== []) {
+            return back()->withErrors($errores)->withInput();
+        }
+
         try {
             $solicitud = DB::transaction(function () use ($datos, $personaId) {
                 $solicitud = Solicitud::create([
@@ -234,11 +253,7 @@ class SolicitudController extends Controller
             'hora_fin' => ['required', 'date_format:H:i'],
         ]);
 
-        if ($datos['hora_fin'] <= $datos['hora_inicio']) {
-            return response()->json(['mensaje' => 'La hora de fin debe ser posterior a la de inicio.'], 422);
-        }
-
-        $ocupado = SolicitudPredio::predioOcupado(
+        $motivo = $this->motivoBloqueo(
             (int) $datos['predio_id'],
             $datos['fecha'],
             $datos['hora_inicio'],
@@ -246,9 +261,54 @@ class SolicitudController extends Controller
         );
 
         return response()->json([
-            'ocupado' => $ocupado,
-            'mensaje' => $ocupado ? 'Este predio ya está reservado en esa fecha y horario.' : null,
+            'ocupado' => $motivo !== null,
+            'mensaje' => $motivo,
         ]);
+    }
+
+    /**
+     * Devuelve por qué no se puede reservar ese predio en esa fecha y horario, o null si se puede.
+     */
+    private function motivoBloqueo(int $predioId, string $fecha, string $horaInicio, string $horaFin): ?string
+    {
+        $dia = Carbon::parse($fecha)->startOfDay();
+        $hoy = Carbon::today();
+
+        if ($dia->lt($hoy)) {
+            return 'La fecha '.$dia->format('d/m/Y').' ya pasó. Elige una fecha desde hoy ('.$hoy->format('d/m/Y').').';
+        }
+
+        if ($horaFin <= $horaInicio) {
+            return 'La hora de fin debe ser posterior a la hora de inicio.';
+        }
+
+        if ($dia->isSameDay($hoy) && $horaInicio <= now()->format('H:i')) {
+            return 'La hora de inicio '.$horaInicio.' ya pasó hoy. Elige una hora posterior.';
+        }
+
+        $mantenimiento = DB::table('mantenimientos')
+            ->where('predio_id', $predioId)
+            ->whereDate('fecha', '<=', $dia->toDateString())
+            ->where(function ($q) use ($dia) {
+                $q->whereDate('fecha_fin', '>=', $dia->toDateString())
+                    ->orWhere(fn ($q2) => $q2->whereNull('fecha_fin')->whereDate('fecha', $dia->toDateString()));
+            })
+            ->first(['fecha', 'fecha_fin']);
+
+        if ($mantenimiento) {
+            $desde = Carbon::parse($mantenimiento->fecha)->format('d/m/Y');
+            $hasta = Carbon::parse($mantenimiento->fecha_fin ?? $mantenimiento->fecha)->format('d/m/Y');
+
+            return $desde === $hasta
+                ? "El predio está en mantenimiento el {$desde}. Elige otra fecha."
+                : "El predio está en mantenimiento del {$desde} al {$hasta}. Elige otra fecha.";
+        }
+
+        if (SolicitudPredio::predioOcupado($predioId, $dia->toDateString(), $horaInicio, $horaFin)) {
+            return 'El predio ya está reservado el '.$dia->format('d/m/Y')." entre esas horas ({$horaInicio} a {$horaFin}). Elige otro horario.";
+        }
+
+        return null;
     }
 
     public function show(Request $request, Solicitud $solicitud): Response

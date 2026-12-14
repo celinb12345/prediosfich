@@ -183,13 +183,38 @@ const totalEstimado = computed(() =>
     Object.values(vistas).reduce((suma, v) => suma + (v && v.monto !== null ? v.monto : 0), 0),
 );
 
+function hoyIso(): string {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function mensajeFila(indice: number): string | null {
+    const fila = form.predios[indice];
+
+    if (fila.fecha && fila.fecha < hoyIso()) {
+        return 'La fecha ya pasó. Elige una fecha desde hoy.';
+    }
+
+    if (fila.hora_inicio && fila.hora_fin && fila.hora_fin <= fila.hora_inicio) {
+        return 'La hora de fin debe ser posterior a la hora de inicio.';
+    }
+
     if (cruceConOtraFila(indice)) {
         return 'Se cruza con otra fila de esta misma solicitud.';
     }
 
-    return ocupados.value[indice] ?? null;
+    return ocupados.value[indice] ?? errorFila(indice, 'fecha') ?? null;
 }
+
+// Al cambiar una fila se limpian los mensajes viejos del servidor.
+watch(
+    () => form.predios,
+    () => form.clearErrors(),
+    { deep: true },
+);
+
+// Todos los mensajes del servidor, para mostrarlos arriba en una lista.
+const listaErrores = computed(() => Object.values(form.errors).filter((m): m is string => !!m));
 
 const hayConflictos = computed(() => form.predios.some((_, i) => mensajeFila(i) !== null));
 
@@ -204,7 +229,12 @@ function quitarFila(indice: number) {
 }
 
 function guardar() {
-    form.post('/panel/solicitantes');
+    if (hayConflictos.value) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+    }
+
+    form.post('/panel/solicitantes', { preserveScroll: false });
 }
 
 function formatoBs(valor: number): string {
@@ -229,14 +259,22 @@ function formatoBs(valor: number): string {
             v-if="hayConflictos"
             class="mb-6 max-w-4xl rounded-lg border-l-4 border-red-600 bg-red-50 p-4 text-sm font-semibold text-red-700"
         >
-            Hay predios ocupados en esa fecha y horario. Cambia las filas marcadas en rojo para poder enviar la solicitud.
+            No se puede enviar la solicitud. Corrige las filas marcadas en rojo:
+            <ul class="mt-2 list-disc pl-5 font-normal">
+                <template v-for="(_, i) in form.predios" :key="i">
+                    <li v-if="mensajeFila(i)">Fila {{ i + 1 }}: {{ mensajeFila(i) }}</li>
+                </template>
+            </ul>
         </div>
 
         <div
             v-else-if="form.hasErrors"
             class="mb-6 max-w-4xl rounded-lg border-l-4 border-red-600 bg-red-50 p-4 text-sm font-semibold text-red-700"
         >
-            No se pudo enviar la solicitud. Revisa los campos marcados en rojo.
+            No se pudo enviar la solicitud:
+            <ul class="mt-2 list-disc pl-5 font-normal">
+                <li v-for="(m, k) in listaErrores" :key="k">{{ m }}</li>
+            </ul>
         </div>
 
         <form class="grid max-w-4xl gap-6" @submit.prevent="guardar">
@@ -278,8 +316,8 @@ function formatoBs(valor: number): string {
 
                     <label class="block text-sm font-medium">
                         Fecha
-                        <input v-model="fila.fecha" type="date" :class="campo" />
-                        <span v-if="errorFila(i, 'fecha')" class="text-sm text-red-600">{{ errorFila(i, 'fecha') }}</span>
+                        <input v-model="fila.fecha" type="date" :min="hoyIso()" :class="campo" />
+                        
                     </label>
 
                     <label class="block text-sm font-medium">
