@@ -50,6 +50,16 @@ function abrir(n: Item) {
     router.post(`/panel/notificaciones/${n.id}/abrir`);
 }
 
+function borrar(n: Item) {
+    router.delete(`/panel/notificaciones/${n.id}`, { preserveScroll: true });
+}
+
+function limpiarLeidas() {
+    if (window.confirm('¿Borrar todas las notificaciones que ya leíste?')) {
+        router.delete('/panel/notificaciones/leidas', { preserveScroll: true });
+    }
+}
+
 function leerTodas() {
     router.post('/panel/notificaciones/leer-todas', {}, { preserveScroll: true });
 }
@@ -99,11 +109,12 @@ const iconos: Record<string, string> = {
             <div class="flex flex-wrap gap-4 sm:col-span-2 xl:col-span-5">
                 <button type="button" class="text-sm font-semibold text-[var(--primario)] hover:underline" @click="limpiar">Limpiar filtros</button>
                 <button type="button" class="text-sm font-semibold text-[var(--primario)] hover:underline" @click="leerTodas">Marcar todas como leídas</button>
+                <button type="button" class="text-sm font-semibold text-red-600 hover:underline" @click="limpiarLeidas">Borrar las leídas</button>
             </div>
         </div>
 
         <ul class="divide-y divide-borde overflow-hidden rounded-xl ring-1 ring-borde">
-            <li v-for="n in notificaciones.data" :key="n.id">
+            <li v-for="n in notificaciones.data" :key="n.id" class="relative">
                 <button
                     type="button"
                     class="flex w-full gap-4 px-5 py-4 text-left hover:bg-fondo"
@@ -120,6 +131,13 @@ const iconos: Record<string, string> = {
                         <span class="mt-1 block text-xs text-texto-suave">{{ n.fecha }} · {{ n.hace }}</span>
                     </span>
                     <span v-if="!n.leida" class="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--primario)]" />
+                </button>
+                <button
+                    type="button"
+                    class="absolute right-3 top-3 rounded px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
+                    @click.stop="borrar(n)"
+                >
+                    Borrar
                 </button>
             </li>
             <li v-if="notificaciones.data.length === 0" class="px-5 py-10 text-center text-sm text-texto-suave">

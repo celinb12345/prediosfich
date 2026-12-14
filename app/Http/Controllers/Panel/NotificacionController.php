@@ -93,6 +93,23 @@ class NotificacionController extends Controller
         return back();
     }
 
+    /** Borra una notificación. */
+    public function destroy(Request $request, Notificacion $notificacion): RedirectResponse
+    {
+        abort_unless((int) $notificacion->user_id === (int) $request->user()->id, 403);
+        $notificacion->delete();
+
+        return back();
+    }
+
+    /** Borra todas las ya leídas. */
+    public function limpiarLeidas(Request $request): RedirectResponse
+    {
+        Notificacion::where('user_id', $request->user()->id)->whereNotNull('leida_at')->delete();
+
+        return back();
+    }
+
     private function formato(Notificacion $n): array
     {
         return [
