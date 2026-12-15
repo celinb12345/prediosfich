@@ -4,7 +4,6 @@ use App\Http\Controllers\Panel\EquipamientoPredioController;
 use App\Http\Controllers\Panel\FichaPredioController;
 use App\Http\Controllers\Panel\GaleriaPredioController;
 use App\Http\Controllers\Panel\PredioController;
-use App\Http\Controllers\Panel\ProximamenteController;
 use App\Http\Controllers\Panel\ResponsableController;
 use App\Http\Controllers\Panel\SolicitudController;
 use App\Http\Controllers\Panel\TarifaController;
@@ -20,10 +19,6 @@ use App\Http\Controllers\Panel\ReporteController;
 use App\Http\Controllers\Panel\ConsultaPredioController;
 use App\Http\Controllers\Panel\MisPagosController;
 use App\Http\Controllers\Panel\CalendarioSolicitudController;
-use App\Http\Controllers\Panel\DeudorController;
-use App\Http\Controllers\Panel\PlanCuotasController;
-use App\Http\Controllers\Panel\PagoQrController;
-use App\Http\Controllers\Panel\PagoFacilCallbackController;
 use App\Http\Controllers\Panel\TipoPredioController;
 use App\Http\Controllers\Panel\NotificacionController;
 use Illuminate\Support\Facades\Route;
@@ -87,7 +82,6 @@ Route::middleware('auth')->group(function () {
         Route::post('/{solicitud}/respaldos', [SolicitudController::class, 'storeRespaldo'])->name('respaldos.store');
         Route::post('/{solicitud}/aprobar', [SolicitudController::class, 'aprobar'])->name('aprobar');
         Route::post('/{solicitud}/rechazar', [SolicitudController::class, 'rechazar'])->name('rechazar');
-        Route::post('/{solicitud}/pagar', [SolicitudController::class, 'pagar'])->name('pagar');
         Route::get('/{solicitud}/comprobante', [SolicitudController::class, 'verComprobante'])->name('comprobante');
         Route::post('/{solicitud}/whatsapp', [SolicitudController::class, 'marcarWhatsapp'])->name('whatsapp');
     });
@@ -110,16 +104,6 @@ Route::middleware('auth')->group(function () {
        Route::post('/{reserva}/comprobante', [PagoController::class, 'subirComprobante'])->name('comprobante');
     });
 
-
-    // Cobro por QR (fuera de los grupos anteriores para que las rutas tengan la dirección correcta)
-    Route::post('/panel/pagos/{reserva}/plan-qr', [PagoQrController::class, 'crearPlan'])->name('panel.pagos.plan-qr');
-    Route::post('/panel/mis-pagos/{reserva}/plan-qr', [PagoQrController::class, 'crearPlan'])->name('panel.mis-pagos.plan-qr');
-    Route::post('/panel/cuotas/{cuota}/qr', [PagoQrController::class, 'generar'])
-        ->middleware('throttle:20,1')
-        ->name('panel.cuotas.qr.generar');
-    Route::get('/panel/cuotas/{cuota}/qr/estado', [PagoQrController::class, 'estado'])
-        ->middleware('throttle:60,1')
-        ->name('panel.cuotas.qr.estado');
 
     Route::prefix('panel/entrega')->name('panel.entrega.')->group(function () {
         Route::get('/', [EntregaController::class, 'index'])->name('index');
@@ -169,8 +153,3 @@ Route::post('/{notificacion}/abrir', [NotificacionController::class, 'abrir'])->
 
     Route::get('/panel/mis-pagos', [MisPagosController::class, 'index'])->name('panel.mis-pagos.index');
 });
-
-// Notificación de PagoFácil: pública, sin sesión. La validez se comprueba consultando a PagoFácil.
-Route::post('/pagofacil/callback', PagoFacilCallbackController::class)
-    ->middleware('throttle:60,1')
-    ->name('pagofacil.callback');

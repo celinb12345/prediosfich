@@ -17,11 +17,6 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
-
-        // PagoFácil no envía el token CSRF; el callback se valida consultando a PagoFácil
-        $middleware->validateCsrfTokens(except: [
-            'pagofacil/callback',
-        ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //
