@@ -17,7 +17,7 @@ class UpdateUsuarioRequest extends FormRequest
         return [
             'role_id' => ['required', 'integer', 'exists:roles,id'],
             'activo' => ['sometimes', 'boolean'],
-            'password' => ['nullable', 'string', Password::min(8)],
+            'password' => ['nullable', 'string', Password::defaults()],
             'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ];
     }

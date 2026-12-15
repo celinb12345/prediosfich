@@ -21,7 +21,7 @@ class StoreUsuarioRequest extends FormRequest
             'celular' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9 ]{7,20}$/'],
             'tipo_persona_id' => ['required', 'integer', 'exists:tipo_personas,id'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', Password::min(8)],
+            'password' => ['required', 'string', Password::defaults()],
             'role_id' => ['required', 'integer', 'exists:roles,id'],
             'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ];

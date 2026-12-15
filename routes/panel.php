@@ -23,7 +23,8 @@ use App\Http\Controllers\Panel\TipoPredioController;
 use App\Http\Controllers\Panel\NotificacionController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth')->group(function () {
+// Fase 3: límite general de 120 peticiones por minuto por usuario en el panel (anti abuso).
+Route::middleware(['auth', 'throttle:120,1'])->group(function () {
     Route::get('/panel', [PanelController::class, 'index'])->name('panel');
 
     Route::prefix('panel/usuarios')->name('panel.usuarios.')->group(function () {

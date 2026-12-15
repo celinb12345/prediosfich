@@ -1,6 +1,8 @@
 <?php
 
-// Ruta en el proyecto: app/Http/Controllers/Panel/NotificacionController.php (nuevo)
+// Ruta en el proyecto: app/Http/Controllers/Panel/NotificacionController.php
+// Reemplaza el archivo completo (base: main + fases 1 a 3 de seguridad).
+// Cambio de seguridad: "abrir" solo redirige a rutas internas de la aplicación.
 
 namespace App\Http\Controllers\Panel;
 
@@ -74,7 +76,7 @@ class NotificacionController extends Controller
         ]);
     }
 
-    /** Marca una como leída y abre su enlace. */
+    /** Marca una como leída y abre su enlace (solo si es una ruta interna). */
     public function abrir(Request $request, Notificacion $notificacion): RedirectResponse
     {
         abort_unless((int) $notificacion->user_id === (int) $request->user()->id, 403);
@@ -83,7 +85,9 @@ class NotificacionController extends Controller
             $notificacion->update(['leida_at' => now()]);
         }
 
-        return $notificacion->url ? redirect($notificacion->url) : back();
+        return $this->esRutaInterna($notificacion->url)
+            ? redirect($notificacion->url)
+            : back();
     }
 
     public function leerTodas(Request $request): RedirectResponse
@@ -108,6 +112,15 @@ class NotificacionController extends Controller
         Notificacion::where('user_id', $request->user()->id)->whereNotNull('leida_at')->delete();
 
         return back();
+    }
+
+    // Solo "/ruta" dentro de la aplicación. Rechaza URL externas, "//host" y "/\host".
+    private function esRutaInterna(?string $url): bool
+    {
+        return $url !== null
+            && str_starts_with($url, '/')
+            && ! str_starts_with($url, '//')
+            && ! str_starts_with($url, '/\\');
     }
 
     private function formato(Notificacion $n): array

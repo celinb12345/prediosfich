@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 // Ruta en el proyecto: resources/js/pages/panel/solicitantes/Index.vue
 import CalendarioSolicitudes from '@/components/panel/CalendarioSolicitudes.vue';
 import PanelLayout from '@/components/panel/PanelLayout.vue';
@@ -144,10 +144,10 @@ function cambiarFiltro() {
                         class="rounded-md px-3 py-1.5"
                         :class="enlace.active ? 'bg-[var(--primario)] text-white' : 'bg-superficie text-texto-suave ring-1 ring-borde hover:bg-fondo'"
                     >
-                        <span v-html="enlace.label" />
+                        <span>{{ enlace.label.replaceAll("&laquo;", "«").replaceAll("&raquo;", "»") }}</span>
                     </Link>
                     <span v-else class="rounded-md px-3 py-1.5 text-texto-suave">
-                        <span v-html="enlace.label" />
+                        <span>{{ enlace.label.replaceAll("&laquo;", "«").replaceAll("&raquo;", "»") }}</span>
                     </span>
                 </template>
             </div>
