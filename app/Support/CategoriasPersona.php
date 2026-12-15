@@ -1,5 +1,7 @@
 <?php
 
+// Ruta en el proyecto: app/Support/CategoriasPersona.php
+
 namespace App\Support;
 
 class CategoriasPersona
@@ -12,10 +14,9 @@ class CategoriasPersona
     public const ORDEN = [
         'autoridad' => 1,
         'director' => 2,
-        'administrativo' => 3,
-        'particular' => 4,
-        'estudiante' => 5,
-        'empresa' => 6,
+        'particular' => 3,
+        'estudiante' => 4,
+        'empresa' => 5,
     ];
 
     public const ORDEN_POR_DEFECTO = 99;
