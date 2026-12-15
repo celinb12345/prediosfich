@@ -1,9 +1,11 @@
 ﻿<script setup lang="ts">
+// Ruta en el proyecto: resources/js/pages/panel/Index.vue
 import PanelLayout from '@/components/panel/PanelLayout.vue';
 import { formulario } from '@/lib/estilos';
 import { Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
-defineProps<{
+const props = defineProps<{
     usuario: { name: string; rol: string };
     solicitudesPendientes: number;
     indicadores: {
@@ -14,6 +16,10 @@ defineProps<{
     };
     mantenimientos: { id: number; predio: string; inicio: string; fin: string }[];
 }>();
+
+// Solo Secretaría General administra predios: para los demás roles las tarjetas no son enlaces.
+const puedeVerPredios = computed(() => props.usuario.rol === 'Secretaría General');
+const tarjetaPredio = computed(() => (puedeVerPredios.value ? Link : 'div'));
 </script>
 
 <template>
@@ -27,22 +33,22 @@ defineProps<{
                 <p class="text-sm text-texto-suave">Solicitudes pendientes</p>
                 <p class="mt-2 text-3xl font-semibold text-amber-700">{{ solicitudesPendientes }}</p>
             </Link>
-            <Link href="/panel/predios" :class="formulario.tarjeta">
+            <component :is="tarjetaPredio" href="/panel/predios" :class="formulario.tarjeta">
                 <p class="text-sm text-texto-suave">Predios registrados</p>
                 <p class="mt-2 text-3xl font-semibold text-[var(--primario)]">{{ indicadores.total }}</p>
-            </Link>
-            <Link href="/panel/predios" :class="formulario.tarjeta">
+            </component>
+            <component :is="tarjetaPredio" href="/panel/predios" :class="formulario.tarjeta">
                 <p class="text-sm text-texto-suave">Disponibles</p>
                 <p class="mt-2 text-3xl font-semibold text-emerald-700">{{ indicadores.disponibles }}</p>
-            </Link>
-            <Link href="/panel/predios" :class="formulario.tarjeta">
+            </component>
+            <component :is="tarjetaPredio" href="/panel/predios" :class="formulario.tarjeta">
                 <p class="text-sm text-texto-suave">En mantenimiento</p>
                 <p class="mt-2 text-3xl font-semibold text-amber-700">{{ indicadores.en_mantenimiento }}</p>
-            </Link>
-            <Link href="/panel/predios" :class="formulario.tarjeta">
+            </component>
+            <component :is="tarjetaPredio" href="/panel/predios" :class="formulario.tarjeta">
                 <p class="text-sm text-texto-suave">Inhabilitados</p>
                 <p class="mt-2 text-3xl font-semibold text-texto-suave">{{ indicadores.inactivos }}</p>
-            </Link>
+            </component>
         </div>
 
         <section :class="[formulario.tarjeta, 'mt-8']">
