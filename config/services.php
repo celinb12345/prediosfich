@@ -34,16 +34,4 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
-
-    'pagofacil' => [
-    'url' => env('PAGOFACIL_URL', 'https://masterqr.pagofacil.com.bo/api/services/v2'),
-    'secret' => env('PAGOFACIL_TOKEN_SECRET'),
-    'service' => env('PAGOFACIL_TOKEN_SERVICE'),
-    'metodo_id' => env('PAGOFACIL_PAYMENT_METHOD_ID'),
-    'moneda' => env('PAGOFACIL_MONEDA', 2),
-    'callback_url' => env('PAGOFACIL_CALLBACK_URL'),
-    'estado_pagado' => env('PAGOFACIL_ESTADO_PAGADO'),
-    'timeout' => env('PAGOFACIL_TIMEOUT', 15),
-],
-
 ];
