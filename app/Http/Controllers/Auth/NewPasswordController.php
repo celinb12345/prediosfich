@@ -32,12 +32,12 @@ class NewPasswordController extends Controller
             return redirect('/forgot-password');
         }
 
+        // Regla única definida en AppServiceProvider (12 caracteres, mayúscula, minúscula y número).
         $datos = $request->validate([
-            'password' => ['required', 'confirmed', Password::min(8)],
+            'password' => ['required', 'confirmed', Password::defaults()],
         ], [
             'password.required' => 'Escribe la nueva contraseña.',
             'password.confirmed' => 'Las contraseñas no coinciden.',
-            'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
         ]);
 
         $usuario = User::where('email', $email)->first();

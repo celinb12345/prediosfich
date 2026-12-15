@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 // Ruta en el proyecto: resources/js/pages/panel/pagos/Index.vue
 // Reemplaza el archivo completo. Gestión de pagos con buscador y filtros.
 import PanelLayout from '@/components/panel/PanelLayout.vue';
@@ -136,9 +136,9 @@ function clasesSituacion(texto: string): string {
                         class="rounded-md px-3 py-1.5"
                         :class="enlace.active ? 'bg-[var(--primario)] text-white' : 'bg-superficie text-texto-suave ring-1 ring-borde hover:bg-fondo'"
                     >
-                        <span v-html="enlace.label" />
+                        <span>{{ enlace.label.replaceAll("&laquo;", "«").replaceAll("&raquo;", "»") }}</span>
                     </Link>
-                    <span v-else class="rounded-md px-3 py-1.5 text-texto-suave"><span v-html="enlace.label" /></span>
+                    <span v-else class="rounded-md px-3 py-1.5 text-texto-suave"><span>{{ enlace.label.replaceAll("&laquo;", "«").replaceAll("&raquo;", "»") }}</span></span>
                 </template>
             </div>
         </nav>
