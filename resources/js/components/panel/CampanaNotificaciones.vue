@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Ruta en el proyecto: resources/js/components/panel/CampanaNotificaciones.vue (nuevo)
 // Campana con contador de no leídas. Se refresca cada 60 s solo si la pestaña está visible.
+import IconoNotificacion from '@/components/panel/IconoNotificacion.vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
@@ -27,15 +28,6 @@ watch(
         if (typeof valor === 'number') noLeidas.value = valor;
     },
 );
-
-const iconos: Record<string, string> = {
-    entrega: '🔑',
-    recepcion: '📥',
-    solicitud: '📝',
-    pago: '💵',
-    aprobacion: '✅',
-    rechazo: '❌',
-};
 
 const etiqueta = computed(() => (noLeidas.value > 99 ? '99+' : String(noLeidas.value)));
 
@@ -135,26 +127,25 @@ onBeforeUnmount(() => {
                 <li v-for="n in ultimas" :key="n.id" class="group relative">
                     <button
                         type="button"
-                        class="flex w-full gap-3 px-4 py-3 text-left hover:bg-fondo"
-                        :class="n.leida ? '' : 'bg-blue-50/60'"
+                        class="flex w-full gap-3 py-3 pl-4 pr-10 text-left transition hover:bg-fondo"
+                        :class="n.leida ? '' : 'border-l-[3px] border-[var(--primario)] bg-blue-50/60 pl-[13px]'"
                         @click="abrir(n)"
                     >
-                        <span class="text-lg leading-6">{{ iconos[n.tipo] ?? '🔔' }}</span>
+                        <IconoNotificacion :tipo="n.tipo" :no-leida="!n.leida" tamano="sm" />
                         <span class="min-w-0 flex-1">
                             <span class="block text-sm" :class="n.leida ? 'text-texto' : 'font-semibold text-texto'">{{ n.titulo }}</span>
                             <span class="block truncate text-xs text-texto-suave">{{ n.mensaje }}</span>
                             <span class="mt-0.5 block text-xs" :class="n.leida ? 'text-texto-suave' : 'font-semibold text-[var(--primario)]'">{{ n.hace }}</span>
                         </span>
-                        <span v-if="!n.leida" class="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--primario)]" />
                     </button>
                     <button
                         type="button"
-                        class="absolute right-2 top-2 rounded p-1 text-xs text-texto-suave opacity-60 hover:bg-red-50 hover:text-red-600 hover:opacity-100"
+                        class="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-texto-suave opacity-0 transition hover:bg-red-50 hover:text-red-600 focus:opacity-100 group-hover:opacity-100"
                         aria-label="Borrar notificación"
                         title="Borrar"
                         @click.stop="borrar(n)"
                     >
-                        ✕
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-4 w-4"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
                     </button>
                 </li>
                 <li v-if="!cargando && ultimas.length === 0" class="px-4 py-8 text-center text-sm text-texto-suave">No tienes notificaciones.</li>

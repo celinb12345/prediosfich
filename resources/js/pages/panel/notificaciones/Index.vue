@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Ruta en el proyecto: resources/js/pages/panel/notificaciones/Index.vue (nuevo)
 import PanelLayout from '@/components/panel/PanelLayout.vue';
+import IconoNotificacion from '@/components/panel/IconoNotificacion.vue';
 import { Link, router } from '@inertiajs/vue3';
 import { reactive, watch } from 'vue';
 
@@ -64,14 +65,6 @@ function leerTodas() {
     router.post('/panel/notificaciones/leer-todas', {}, { preserveScroll: true });
 }
 
-const iconos: Record<string, string> = {
-    entrega: '🔑',
-    recepcion: '📥',
-    solicitud: '📝',
-    pago: '💵',
-    aprobacion: '✅',
-    rechazo: '❌',
-};
 </script>
 
 <template>
@@ -114,14 +107,14 @@ const iconos: Record<string, string> = {
         </div>
 
         <ul class="divide-y divide-borde overflow-hidden rounded-xl ring-1 ring-borde">
-            <li v-for="n in notificaciones.data" :key="n.id" class="relative">
+            <li v-for="n in notificaciones.data" :key="n.id" class="group relative">
                 <button
                     type="button"
-                    class="flex w-full gap-4 px-5 py-4 text-left hover:bg-fondo"
-                    :class="n.leida ? 'bg-superficie' : 'bg-blue-50/60'"
+                    class="flex w-full items-start gap-4 py-4 pl-5 pr-28 text-left transition hover:bg-fondo"
+                    :class="n.leida ? 'bg-superficie' : 'border-l-4 border-[var(--primario)] bg-blue-50/60 pl-4'"
                     @click="abrir(n)"
                 >
-                    <span class="text-xl leading-6">{{ iconos[n.tipo] ?? '🔔' }}</span>
+                    <IconoNotificacion :tipo="n.tipo" :no-leida="!n.leida" />
                     <span class="min-w-0 flex-1">
                         <span class="flex flex-wrap items-center gap-2">
                             <span class="text-sm" :class="n.leida ? '' : 'font-semibold'">{{ n.titulo }}</span>
@@ -130,13 +123,14 @@ const iconos: Record<string, string> = {
                         <span class="mt-1 block text-sm text-texto-suave">{{ n.mensaje }}</span>
                         <span class="mt-1 block text-xs text-texto-suave">{{ n.fecha }} · {{ n.hace }}</span>
                     </span>
-                    <span v-if="!n.leida" class="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--primario)]" />
                 </button>
                 <button
                     type="button"
-                    class="absolute right-3 top-3 rounded px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
+                    class="absolute right-4 top-4 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-texto-suave ring-1 ring-borde transition hover:bg-red-50 hover:text-red-600 hover:ring-red-200"
+                    title="Borrar notificación"
                     @click.stop="borrar(n)"
                 >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-4 w-4"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.35 9m-4.78 0L9.26 9m9.97-3.21c.34.05.68.1 1.02.16m-1.02-.16L18.16 19.67A2.25 2.25 0 0 1 15.92 21.75H8.08a2.25 2.25 0 0 1-2.24-2.08L4.77 5.79m14.46 0a48.1 48.1 0 0 0-3.48-.4m-12 .56c.34-.06.68-.11 1.02-.16m0 0a48.1 48.1 0 0 1 3.48-.4m7.5 0v-.92c0-1.18-.91-2.16-2.09-2.2a51.96 51.96 0 0 0-3.32 0c-1.18.04-2.09 1.02-2.09 2.2v.92m7.5 0a48.67 48.67 0 0 0-7.5 0" /></svg>
                     Borrar
                 </button>
             </li>
