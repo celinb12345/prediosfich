@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Support\Sesiones;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,7 +26,7 @@ class PasswordController extends Controller
     }
 
     /**
-     * Update the user's password.
+     * Update the user's password. Cierra las demás sesiones de la cuenta.
      */
     public function update(Request $request): RedirectResponse
     {
@@ -34,9 +35,13 @@ class PasswordController extends Controller
             'password' => ['required', Password::defaults(), 'confirmed'],
         ]);
 
-        $request->user()->update([
+        $usuario = $request->user();
+
+        $usuario->update([
             'password' => Hash::make($validated['password']),
         ]);
+
+        Sesiones::cerrarDe($usuario->id, $request->session()->getId());
 
         return back();
     }

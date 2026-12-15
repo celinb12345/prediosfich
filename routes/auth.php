@@ -19,26 +19,28 @@ Route::middleware('guest')->group(function () {
     Route::get('login', [AuthenticatedSessionController::class, 'create'])
         ->name('login');
 
-    Route::post('login', [AuthenticatedSessionController::class, 'store']);
+    // Límite por IP además del bloqueo por cuenta (que no depende de la IP).
+    Route::post('login', [AuthenticatedSessionController::class, 'store'])
+        ->middleware('throttle:10,1');
 
-   Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])
-    ->name('password.request');
+    Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])
+        ->name('password.request');
 
-Route::post('forgot-password', [PasswordResetLinkController::class, 'store'])
-    ->middleware('throttle:5,1')
-    ->name('password.email');
+    Route::post('forgot-password', [PasswordResetLinkController::class, 'store'])
+        ->middleware('throttle:5,1')
+        ->name('password.email');
 
-Route::get('forgot-password/verificar', [PasswordResetLinkController::class, 'codigo'])
-    ->name('password.codigo');
+    Route::get('forgot-password/verificar', [PasswordResetLinkController::class, 'codigo'])
+        ->name('password.codigo');
 
-Route::post('forgot-password/verificar', [PasswordResetLinkController::class, 'verificar'])
-    ->middleware('throttle:10,1');
+    Route::post('forgot-password/verificar', [PasswordResetLinkController::class, 'verificar'])
+        ->middleware('throttle:10,1');
 
-Route::get('forgot-password/nueva', [NewPasswordController::class, 'create'])
-    ->name('password.nueva');
+    Route::get('forgot-password/nueva', [NewPasswordController::class, 'create'])
+        ->name('password.nueva');
 
-Route::post('forgot-password/nueva', [NewPasswordController::class, 'store'])
-    ->name('password.store');
+    Route::post('forgot-password/nueva', [NewPasswordController::class, 'store'])
+        ->name('password.store');
 });
 
 Route::middleware('auth')->group(function () {

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\Sesiones;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -46,6 +47,9 @@ class NewPasswordController extends Controller
                 'password' => Hash::make($datos['password']),
                 'remember_token' => Str::random(60),
             ])->save();
+
+            // Cierra las sesiones abiertas de la cuenta (la clave pudo haber sido robada).
+            Sesiones::cerrarDe($usuario->id);
         }
 
         $request->session()->forget(['recuperar_verificado', 'recuperar_email']);

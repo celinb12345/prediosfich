@@ -16,6 +16,7 @@ class PasswordResetLinkController extends Controller
 {
     private const MINUTOS_VALIDO = 10;
     private const MAX_INTENTOS = 5;
+    private const MAX_CODIGOS_POR_HORA = 3;
 
     public function create(): Response
     {
@@ -27,13 +28,13 @@ class PasswordResetLinkController extends Controller
         $datos = $request->validate(['email' => ['required', 'email']]);
         $email = strtolower($datos['email']);
 
-        // Solo se envía si el usuario existe, pero la respuesta es siempre la misma.
-        if (User::where('email', $email)->exists()) {
+        // Solo se envía si el usuario existe y no se pidieron demasiados códigos para ese correo.
+        // La respuesta es siempre la misma.
+        if (User::where('email', $email)->exists() && $this->puedePedirCodigo($email)) {
             $codigo = (string) random_int(100000, 999999);
 
-            Cache::put($this->claveCache($email), [
+            Cache::put($this->claveCodigo($email), [
                 'codigo' => Hash::make($codigo),
-                'intentos' => 0,
             ], now()->addMinutes(self::MINUTOS_VALIDO));
 
             Mail::raw(
@@ -69,34 +70,52 @@ class PasswordResetLinkController extends Controller
             return redirect('/forgot-password');
         }
 
-        $clave = $this->claveCache($email);
-        $registro = Cache::get($clave);
+        // El contador de intentos es por correo y NO se reinicia al pedir un código nuevo.
+        $claveIntentos = $this->claveIntentos($email);
+        $intentos = (int) Cache::get($claveIntentos, 0);
+
+        if ($intentos >= self::MAX_INTENTOS) {
+            return back()->withErrors([
+                'codigo' => 'Demasiados intentos. Espera '.self::MINUTOS_VALIDO.' minutos antes de volver a intentar.',
+            ]);
+        }
+
+        $registro = Cache::get($this->claveCodigo($email));
 
         if (! $registro) {
             return back()->withErrors(['codigo' => 'El código venció o no existe. Pide uno nuevo.']);
         }
 
-        if ($registro['intentos'] >= self::MAX_INTENTOS) {
-            Cache::forget($clave);
-
-            return back()->withErrors(['codigo' => 'Demasiados intentos. Pide un código nuevo.']);
-        }
-
         if (! Hash::check($datos['codigo'], $registro['codigo'])) {
-            $registro['intentos']++;
-            Cache::put($clave, $registro, now()->addMinutes(self::MINUTOS_VALIDO));
+            Cache::put($claveIntentos, $intentos + 1, now()->addMinutes(self::MINUTOS_VALIDO));
 
             return back()->withErrors(['codigo' => 'El código no es correcto.']);
         }
 
-        Cache::forget($clave);
+        Cache::forget($this->claveCodigo($email));
+        Cache::forget($claveIntentos);
         $request->session()->put('recuperar_verificado', $email);
 
         return redirect('/forgot-password/nueva');
     }
 
-    private function claveCache(string $email): string
+    // Máximo MAX_CODIGOS_POR_HORA códigos por correo, sin importar la IP desde la que se pidan.
+    private function puedePedirCodigo(string $email): bool
     {
-        return 'recuperar_clave:' . sha1($email);
+        $clave = 'recuperar_pedidos:'.sha1($email);
+
+        Cache::add($clave, 0, now()->addHour());
+
+        return Cache::increment($clave) <= self::MAX_CODIGOS_POR_HORA;
+    }
+
+    private function claveCodigo(string $email): string
+    {
+        return 'recuperar_clave:'.sha1($email);
+    }
+
+    private function claveIntentos(string $email): string
+    {
+        return 'recuperar_intentos:'.sha1($email);
     }
 }
