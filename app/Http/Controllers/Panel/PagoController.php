@@ -1,9 +1,8 @@
 <?php
 
 // Ruta en el proyecto: app/Http/Controllers/Panel/PagoController.php
-// Reemplaza el archivo completo. Solo pago al contado: el solicitante o Secretaría
-// suben el comprobante, queda pendiente hasta que el Decano apruebe la solicitud.
-// Ya no hay cuotas, cobros ni deudores.
+// Reemplaza el archivo completo (base: main + fase 2 de seguridad).
+// Cambio de seguridad: no se sube comprobante si la solicitud ya no está pendiente (p. ej. rechazada).
 
 namespace App\Http\Controllers\Panel;
 
@@ -139,13 +138,21 @@ class PagoController extends Controller
     {
         $user = $request->user();
 
-        $solicitud = DB::table('solicitudes')->where('id', $reserva->solicitud_id)->first(['id', 'persona_id']);
+        $solicitud = DB::table('solicitudes')->where('id', $reserva->solicitud_id)->first(['id', 'persona_id', 'estado']);
+        abort_unless($solicitud, 404);
 
         abort_unless(
             $this->esSecretaria($user) || (int) $solicitud->persona_id === (int) $user->persona_id,
             403,
         );
         abort_unless($reserva->tipo_prestamo === 'cobrado', 422, 'Esta reserva es gratuita, no requiere pago.');
+
+        // Una solicitud rechazada o aprobada ya no recibe comprobantes.
+        abort_unless(
+            $solicitud->estado === 'pendiente' && $reserva->estado === 'pendiente',
+            422,
+            'Esta solicitud ya no admite comprobantes.',
+        );
 
         $datos = $request->validate([
             'comprobante' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],

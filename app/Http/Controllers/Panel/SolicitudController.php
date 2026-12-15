@@ -1,9 +1,9 @@
 <?php
 
 // Ruta en el proyecto: app/Http/Controllers/Panel/SolicitudController.php
-// Reemplaza el archivo completo.
-// Cambios: sin estado "pagada", sin pago aquí (se hace en Pagos), reserva creada al registrar,
-// el Decano aprueba solo si ya hay comprobante, WhatsApp sin enlace firmado.
+// Reemplaza el archivo completo (base: main + fase 2 de seguridad).
+// Cambios de seguridad: los respaldos se guardan en el disco privado y se sirven
+// solo a quien puede ver la solicitud (verRespaldo).
 
 namespace App\Http\Controllers\Panel;
 
@@ -29,6 +29,7 @@ use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SolicitudController extends Controller
 {
@@ -379,13 +380,14 @@ class SolicitudController extends Controller
                     'hora_fin' => substr($p->hora_fin, 0, 5),
                     'activo' => $p->activo,
                 ]),
+            // Los respaldos están en disco privado: se piden por ruta autorizada, nunca por URL pública.
             'respaldos' => RespaldoSolicitud::where('solicitud_id', $solicitud->id)
                 ->orderBy('id')
                 ->get()
                 ->map(fn (RespaldoSolicitud $r) => [
                     'id' => $r->id,
                     'tipo' => $r->tipo,
-                    'url' => asset('storage/'.$r->archivo),
+                    'url' => route('panel.solicitantes.respaldos.ver', [$solicitud->id, $r->id]),
                 ]),
             'puedeSubirRespaldo' => $pendiente,
             // Rol de quien mira: cada panel muestra solo lo suyo.
@@ -417,11 +419,27 @@ class SolicitudController extends Controller
 
         RespaldoSolicitud::create([
             'tipo' => $request->validated('tipo'),
-            'archivo' => $request->file('archivo')->store('respaldos_solicitud', 'public'),
+            // Disco privado (storage/app/private): no es accesible por URL.
+            'archivo' => $request->file('archivo')->store('respaldos_solicitud', 'local'),
             'solicitud_id' => $solicitud->id,
         ]);
 
         return redirect("/panel/solicitantes/{$solicitud->id}");
+    }
+
+    /**
+     * Sirve un respaldo desde el disco privado. Solo quien puede ver la solicitud.
+     */
+    public function verRespaldo(Request $request, Solicitud $solicitud, RespaldoSolicitud $respaldo): StreamedResponse
+    {
+        $this->autorizarVer($request->user(), $solicitud);
+        abort_unless((int) $respaldo->solicitud_id === (int) $solicitud->id, 404);
+        abort_unless(Storage::disk('local')->exists($respaldo->archivo), 404);
+
+                /** @var \Illuminate\Filesystem\FilesystemAdapter $disco */
+        $disco = Storage::disk('local');
+
+        return $disco->response($respaldo->archivo);
     }
 
     /**

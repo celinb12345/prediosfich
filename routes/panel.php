@@ -41,7 +41,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/{responsable}/editar', [ResponsableController::class, 'edit'])->name('edit');
         Route::put('/{responsable}', [ResponsableController::class, 'update'])->name('update');
     });
-        Route::prefix('panel/tipos-predio')->name('panel.tipos-predio.')->group(function () {
+
+    Route::prefix('panel/tipos-predio')->name('panel.tipos-predio.')->group(function () {
         Route::get('/', [TipoPredioController::class, 'index'])->name('index');
         Route::get('/crear', [TipoPredioController::class, 'create'])->name('create');
         Route::post('/', [TipoPredioController::class, 'store'])->name('store');
@@ -80,6 +81,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/vista-previa', [SolicitudController::class, 'vistaPrevia'])->name('vista-previa');
         Route::get('/{solicitud}', [SolicitudController::class, 'show'])->name('show');
         Route::post('/{solicitud}/respaldos', [SolicitudController::class, 'storeRespaldo'])->name('respaldos.store');
+        Route::get('/{solicitud}/respaldos/{respaldo}', [SolicitudController::class, 'verRespaldo'])->name('respaldos.ver');
         Route::post('/{solicitud}/aprobar', [SolicitudController::class, 'aprobar'])->name('aprobar');
         Route::post('/{solicitud}/rechazar', [SolicitudController::class, 'rechazar'])->name('rechazar');
         Route::get('/{solicitud}/comprobante', [SolicitudController::class, 'verComprobante'])->name('comprobante');
@@ -100,10 +102,9 @@ Route::middleware('auth')->group(function () {
     Route::prefix('panel/pagos')->name('panel.pagos.')->group(function () {
         Route::get('/', [PagoController::class, 'index'])->name('index');
 
-       Route::get('/{reserva}', [PagoController::class, 'show'])->name('show');
-       Route::post('/{reserva}/comprobante', [PagoController::class, 'subirComprobante'])->name('comprobante');
+        Route::get('/{reserva}', [PagoController::class, 'show'])->name('show');
+        Route::post('/{reserva}/comprobante', [PagoController::class, 'subirComprobante'])->name('comprobante');
     });
-
 
     Route::prefix('panel/entrega')->name('panel.entrega.')->group(function () {
         Route::get('/', [EntregaController::class, 'index'])->name('index');
@@ -134,22 +135,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/predios', [ConsultaPredioController::class, 'index'])->name('predios.index');
         Route::get('/predios/{predio}', [ConsultaPredioController::class, 'show'])->name('predios.show');
     });
-      
-Route::prefix('panel/notificaciones')->name('panel.notificaciones.')->group(function () {
-        
-Route::get('/', [NotificacionController::class, 'index'])->name('index');
-        
-Route::get('/resumen', [NotificacionController::class, 'resumen'])->name('resumen');
-        
-Route::post('/leer-todas', [NotificacionController::class, 'leerTodas'])->name('leer-todas');
- 
-Route::delete('/leidas', [NotificacionController::class, 'limpiarLeidas'])->name('limpiar-leidas');
-        
-Route::delete('/{notificacion}', [NotificacionController::class, 'destroy'])->name('destroy');
-        
-Route::post('/{notificacion}/abrir', [NotificacionController::class, 'abrir'])->name('abrir');
-    
-});
+
+    Route::prefix('panel/notificaciones')->name('panel.notificaciones.')->group(function () {
+        Route::get('/', [NotificacionController::class, 'index'])->name('index');
+        Route::get('/resumen', [NotificacionController::class, 'resumen'])->name('resumen');
+        Route::post('/leer-todas', [NotificacionController::class, 'leerTodas'])->name('leer-todas');
+        Route::delete('/leidas', [NotificacionController::class, 'limpiarLeidas'])->name('limpiar-leidas');
+        Route::delete('/{notificacion}', [NotificacionController::class, 'destroy'])->name('destroy');
+        Route::post('/{notificacion}/abrir', [NotificacionController::class, 'abrir'])->name('abrir');
+    });
 
     Route::get('/panel/mis-pagos', [MisPagosController::class, 'index'])->name('panel.mis-pagos.index');
 });

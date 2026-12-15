@@ -4,14 +4,16 @@ namespace App\Http\Requests\Auth;
 
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class LoginRequest extends FormRequest
 {
     private const MAX_INTENTOS = 5;
     private const MINUTOS_BLOQUEO = 15;
+    private const MENSAJE = 'Las credenciales no coinciden.';
 
     public function authorize(): bool
     {
@@ -33,18 +35,11 @@ class LoginRequest extends FormRequest
 
         $usuario = User::where('email', $datos['email'])->first();
 
-        // No revelamos si el correo existe o no.
-        if (! $usuario) {
-            $this->fallo('Las credenciales no coinciden.');
-        }
-
-        if (! $usuario->activo) {
-            $this->fallo('Tu cuenta está desactivada. Comunícate con Secretaría General.');
-        }
-
-        if ($usuario->bloqueado_hasta && $usuario->bloqueado_hasta->isFuture()) {
-            $this->fallo('Cuenta bloqueada temporalmente por intentos fallidos. Intenta de nuevo a las '
-                .$usuario->bloqueado_hasta->format('H:i').'.');
+        // Correo inexistente, cuenta inactiva o bloqueada: mismo mensaje y mismo trabajo de hash,
+        // para no revelar qué cuentas existen ni en qué estado están.
+        if (! $usuario || ! $usuario->activo || $this->estaBloqueada($usuario)) {
+            Hash::check($datos['password'], $usuario?->password ?? $this->hashFalso());
+            $this->fallo();
         }
 
         if (! Hash::check($datos['password'], $usuario->password)) {
@@ -56,9 +51,7 @@ class LoginRequest extends FormRequest
                 'bloqueado_hasta' => $bloquear ? now()->addMinutes(self::MINUTOS_BLOQUEO) : null,
             ])->save();
 
-            $this->fallo($bloquear
-                ? 'Demasiados intentos fallidos. La cuenta quedó bloqueada '.self::MINUTOS_BLOQUEO.' minutos.'
-                : 'Las credenciales no coinciden.');
+            $this->fallo();
         }
 
         $usuario->forceFill([
@@ -67,13 +60,24 @@ class LoginRequest extends FormRequest
             'ultimo_acceso' => now(),
         ])->save();
 
-        Auth::login($usuario, $this->boolean('remember'));
+        \Illuminate\Support\Facades\Auth::login($usuario, $this->boolean('remember'));
 
         return $usuario;
     }
 
-    private function fallo(string $mensaje): never
+    private function estaBloqueada(User $usuario): bool
     {
-        throw ValidationException::withMessages(['email' => $mensaje]);
+        return $usuario->bloqueado_hasta !== null && $usuario->bloqueado_hasta->isFuture();
+    }
+
+    // Hash de referencia, creado una sola vez, para gastar el mismo tiempo cuando el correo no existe.
+    private function hashFalso(): string
+    {
+        return Cache::rememberForever('login:hash_falso', fn () => Hash::make(Str::random(40)));
+    }
+
+    private function fallo(): never
+    {
+        throw ValidationException::withMessages(['email' => self::MENSAJE]);
     }
 }

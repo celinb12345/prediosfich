@@ -1,5 +1,9 @@
 <?php
 
+// Ruta en el proyecto: app/Http/Controllers/Panel/UsuarioController.php
+// Reemplaza el archivo completo (base: main + fase 2 de seguridad).
+// Cambio de seguridad: al desactivar la cuenta, cambiar el rol o la clave, se cierran sus sesiones.
+
 namespace App\Http\Controllers\Panel;
 
 use App\Http\Controllers\Controller;
@@ -9,6 +13,7 @@ use App\Models\Persona;
 use App\Models\Rol;
 use App\Models\User;
 use App\Services\AlmacenFotoService;
+use App\Support\Sesiones;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -63,45 +68,46 @@ class UsuarioController extends Controller
     }
 
     public function store(StoreUsuarioRequest $request): RedirectResponse
-{
-    $this->soloSecretaria($request);
-    $datos = $request->validated();
+    {
+        $this->soloSecretaria($request);
+        $datos = $request->validated();
 
-    $nombre = $this->capitalizarNombre($datos['nombre']);
-    $apellido = $this->capitalizarNombre($datos['apellido']);
+        $nombre = $this->capitalizarNombre($datos['nombre']);
+        $apellido = $this->capitalizarNombre($datos['apellido']);
 
-    DB::transaction(function () use ($datos, $request, $nombre, $apellido) {
-        $persona = Persona::create([
-            'nombre' => $nombre,
-            'apellido' => $apellido,
-            'ci' => $datos['ci'] ?? null,
-            'celular' => $datos['celular'] ?? null,
-            'tipo_persona_id' => $datos['tipo_persona_id'],
-        ]);
+        DB::transaction(function () use ($datos, $request, $nombre, $apellido) {
+            $persona = Persona::create([
+                'nombre' => $nombre,
+                'apellido' => $apellido,
+                'ci' => $datos['ci'] ?? null,
+                'celular' => $datos['celular'] ?? null,
+                'tipo_persona_id' => $datos['tipo_persona_id'],
+            ]);
 
-        User::create([
-            'name' => trim($nombre . ' ' . $apellido),
-            'email' => $datos['email'],
-            'password' => $datos['password'],
-            'foto' => app(AlmacenFotoService::class)->guardar($request->file('foto')),
-            'persona_id' => $persona->id,
-            'role_id' => $datos['role_id'],
-            'activo' => true,
-        ]);
-    });
+            User::create([
+                'name' => trim($nombre.' '.$apellido),
+                'email' => $datos['email'],
+                'password' => $datos['password'],
+                'foto' => app(AlmacenFotoService::class)->guardar($request->file('foto')),
+                'persona_id' => $persona->id,
+                'role_id' => $datos['role_id'],
+                'activo' => true,
+            ]);
+        });
 
-    return redirect('/panel/usuarios')
-        ->with('exito', "Se registró a {$nombre} {$apellido} correctamente.");
-}
+        return redirect('/panel/usuarios')
+            ->with('exito', "Se registró a {$nombre} {$apellido} correctamente.");
+    }
 
-private function capitalizarNombre(string $texto): string
-{
-    return preg_replace_callback(
-        '/(^|\s)(\p{L})/u',
-        fn ($m) => $m[1] . mb_strtoupper($m[2]),
-        trim($texto)
-    );
-}
+    private function capitalizarNombre(string $texto): string
+    {
+        return preg_replace_callback(
+            '/(^|\s)(\p{L})/u',
+            fn ($m) => $m[1].mb_strtoupper($m[2]),
+            trim($texto)
+        );
+    }
+
     public function edit(Request $request, User $usuario): Response
     {
         $this->soloSecretaria($request);
@@ -133,13 +139,14 @@ private function capitalizarNombre(string $texto): string
 
         $desactivando = (bool) $usuario->activo && ! $activo;
         $cambiaRol = (int) $usuario->role_id !== (int) $datos['role_id'];
+        $cambiaClave = ! empty($datos['password']);
 
         $cambios = [
             'role_id' => $datos['role_id'],
             'activo' => $activo,
         ];
 
-        if (! empty($datos['password'])) {
+        if ($cambiaClave) {
             $cambios['password'] = $datos['password'];
         }
 
@@ -151,14 +158,19 @@ private function capitalizarNombre(string $texto): string
 
         $usuario->update($cambios);
 
+        // Si la cuenta se desactiva, cambia de rol o cambia de clave, sus sesiones abiertas se cierran.
+        if ($desactivando || $cambiaRol || $cambiaClave) {
+            Sesiones::cerrarDe($usuario->id);
+        }
+
         return match (true) {
             $desactivando => redirect('/panel/usuarios')->with(
                 'advertencia',
-                "La cuenta de {$usuario->name} quedó inactiva y no podrá ingresar al sistema."
+                "La cuenta de {$usuario->name} quedó inactiva y se cerraron sus sesiones abiertas."
             ),
             $cambiaRol => redirect('/panel/usuarios')->with(
                 'advertencia',
-                "Se cambió el rol de {$usuario->name}. Verá otro menú la próxima vez que ingrese."
+                "Se cambió el rol de {$usuario->name}. Sus sesiones abiertas se cerraron; deberá volver a ingresar."
             ),
             default => redirect('/panel/usuarios')->with(
                 'exito',
